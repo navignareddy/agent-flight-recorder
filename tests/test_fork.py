@@ -198,5 +198,5 @@ def test_edits_are_redacted_before_saving(store, original):
 def test_abandoned_forks_are_closed(store, original):
     pending = afr.runner.prepare_fork(store, original.id, 2)
     assert store.get_run(pending.run_id).status == "running"
-    store.close_abandoned_forks()
+    store.close_abandoned_work()
     assert store.get_run(pending.run_id).status == "error"

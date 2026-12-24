@@ -1,4 +1,4 @@
-"""Command line: record, replay, fork, list and show runs, or open the web screens."""
+"""Command line: record, replay, fork and test runs, or open the web screens."""
 
 import argparse
 import importlib
@@ -6,11 +6,14 @@ import json
 import os
 import secrets
 import sys
+from pathlib import Path
 
+from . import saved_tests
 from .recorder import Edit
 from .runner import AGENTS, fork, record, replay
 from .server import serve
 from .store import DEFAULT_URL, RunRow, Store
+from .test_report import run_tests
 
 
 def _summary(run: RunRow) -> str:
@@ -65,6 +68,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--app", default="shop_agent.agent", help="module that registers your agents"
     )
+    parser.add_argument(
+        "--tests-folder",
+        type=Path,
+        default=saved_tests.DEFAULT_FOLDER,
+        help="folder with saved tests (default: flight_tests)",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
 
     record_command = commands.add_parser("record", help="run an agent and record it")
@@ -89,6 +98,21 @@ def main(argv: list[str] | None = None) -> int:
     change = fork_command.add_mutually_exclusive_group()
     change.add_argument("--output", type=json.loads, help="what the step returns, as JSON")
     change.add_argument("--input", type=json.loads, help="what the step is asked, as JSON")
+    save_command = commands.add_parser("save-test", help="save a run as a test")
+    save_command.add_argument("run_id")
+    save_command.add_argument("name", help="for example late-refund")
+    save_command.add_argument("--runs", type=int, default=saved_tests.DEFAULT_RUNS)
+    save_command.add_argument(
+        "--required", type=float, default=saved_tests.DEFAULT_REQUIRED, help="pass rate, 0 to 1"
+    )
+    test_command = commands.add_parser("test", help="check the saved tests")
+    test_command.add_argument("names", nargs="*", help="tests to check (default: all)")
+    test_command.add_argument(
+        "--live", action="store_true", help="run the agent with a real model and count passes"
+    )
+    test_command.add_argument(
+        "--update", action="store_true", help="after a live pass, keep a passing run as recording"
+    )
     show_command = commands.add_parser("show", help="print a run step by step")
     show_command.add_argument("run_id")
     list_command = commands.add_parser("list", help="list recent runs")
@@ -100,12 +124,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "record" and args.until_failed > 1 and args.seed is not None:
         parser.error("--until-failed needs a new seed for each run, so leave out --seed")
+    if args.command == "test" and args.update and not args.live:
+        parser.error("--update needs --live")
 
     app = importlib.import_module(args.app)
     store = Store(args.db)
     try:
         if args.command == "serve":
-            serve(store, args.port, open_browser=not args.no_open)
+            serve(store, args.tests_folder, args.port, open_browser=not args.no_open)
             return 0
         if args.command == "list":
             for run in store.list_runs(args.limit):
@@ -118,6 +144,14 @@ def main(argv: list[str] | None = None) -> int:
             run = replay(store, args.run_id)
             _print_run(run)
             return 0 if run.status != "diverged" else 1
+        if args.command == "save-test":
+            test = saved_tests.save_test(
+                store, args.tests_folder, args.run_id, args.name, args.runs, args.required
+            )
+            print(f"Saved {args.tests_folder / test.name}.json. Commit it to keep the test.")
+            return 0
+        if args.command == "test":
+            return run_tests(store, args.tests_folder, args.names, args.live, args.update)
         if args.command == "fork":
             edit = None
             if args.output is not None:
@@ -143,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
         _print_run(run)
         return 0
     except KeyError as missing:
-        print(f"No run or agent called {missing.args[0]}.", file=sys.stderr)
+        print(f"No run, test or agent called {missing.args[0]}.", file=sys.stderr)
         return 2
     except ValueError as problem:
         print(problem, file=sys.stderr)

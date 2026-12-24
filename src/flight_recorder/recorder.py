@@ -270,7 +270,7 @@ class ForkSession:
 
     Write tools never run. Live model calls use `seed`, so that repeated forks can differ. The
     clock carries on from the original run by `clock_offset`, so a fork made weeks later does not
-    see a sudden jump in time.
+    see a sudden jump in time. With `fork_step` 0 nothing is reused and the whole run is live.
     """
 
     def __init__(

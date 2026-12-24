@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Check, CircleDashed, CircleSlash, Flag, OctagonX, Split, X, type LucideIcon } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, NavLink, useNavigate } from "react-router";
 
 import { loadSample, type Json, type RunSummary } from "./api";
 
@@ -65,6 +65,26 @@ export function SampleButton({ primary = false }: { primary?: boolean }) {
         Load sample failure
       </Button>
     </span>
+  );
+}
+
+export function PageHeader({ children }: { children?: ReactNode }) {
+  return (
+    <header className="flex flex-wrap items-center gap-x-8 gap-y-4">
+      <h1 className="font-label text-3xl font-semibold">Agent Flight Recorder</h1>
+      <nav aria-label="Pages" className="flex gap-5 text-lg">
+        {[["/", "Runs"], ["/tests", "Tests"]].map(([to, name]) => (
+          <NavLink
+            key={to}
+            to={to!}
+            className="border-b-2 border-transparent text-dim hover:text-ink aria-[current]:border-beam aria-[current]:text-ink"
+          >
+            {name}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="ml-auto">{children}</div>
+    </header>
   );
 }
 

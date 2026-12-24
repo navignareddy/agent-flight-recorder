@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { getRun, replayRun, type Run, type RunSummary, type Step } from "./api";
+import { SaveTestButton } from "./SaveTestDialog";
 import { StepView } from "./StepView";
 import { checkText, entriesOf, problemsAt, sameCheck, startingPosition, type Entry } from "./timeline";
 import { Transport } from "./Transport";
@@ -73,6 +74,7 @@ function DeckHeader({ run }: { run: Run }) {
       <span className="text-dim">{run.agent_name}</span>
       <div className="ml-auto flex items-center gap-4">
         {replay.error && <span role="alert" className="text-fail">{replay.error.message}</span>}
+        <SaveTestButton run={run} />
         <Button primary onClick={() => replay.mutate()} disabled={replay.isPending || run.status === "running"}>
           <Repeat aria-hidden size={16} /> Replay
         </Button>
@@ -82,7 +84,14 @@ function DeckHeader({ run }: { run: Run }) {
 }
 
 function ForkBanner({ run }: { run: Run }) {
-  if (!run.fork) return null;
+  if (!run.fork) {
+    if (run.mode !== "test") return null;
+    return (
+      <p role="status" className="border-b border-beam/40 bg-beam/10 px-5 py-2.5">
+        One run of a live check. Everything ran live, except that tools that change the outside world were simulated.
+      </p>
+    );
+  }
   const { step, edit } = run.fork;
   const change = edit
     ? `with a change to what ${edit.field === "output" ? "it returned" : "it was asked"}`
@@ -92,13 +101,17 @@ function ForkBanner({ run }: { run: Run }) {
       <GitBranch aria-hidden size={18} className="shrink-0 text-beam" />
       <p>
         <strong className="font-semibold">Fork of </strong>
-        <Link to={`/runs/${run.parent_run_id}`} className="font-mono text-sm underline underline-offset-4">
-          {run.parent_run_id}
-        </Link>{" "}
+        {run.parent_run_id ? (
+          <Link to={`/runs/${run.parent_run_id}`} className="font-mono text-sm underline underline-offset-4">
+            {run.parent_run_id}
+          </Link>
+        ) : (
+          "a run that is not in this database"
+        )}{" "}
         from step {step}, {change}.{run.status === "running" && " Running live now."}
         {run.divergence && ` It stopped at step ${run.divergence.step}: ${run.divergence.reason}.`}
       </p>
-      {run.status !== "running" && (
+      {run.status !== "running" && run.parent_run_id && (
         <Link to={`/runs/${run.id}/compare`} className="ml-auto whitespace-nowrap text-beam underline underline-offset-4">
           Compare with the original
         </Link>

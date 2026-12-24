@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { GitBranch, Repeat, Search } from "lucide-react";
+import { FlaskConical, GitBranch, Repeat, Search } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
 import { listRuns, type RunSummary } from "./api";
-import { formatDuration, formatTime, outcomeOf, OutcomeBadge, requestText, SampleButton } from "./ui";
+import { formatDuration, formatTime, outcomeOf, OutcomeBadge, PageHeader, requestText, SampleButton } from "./ui";
 
 const FILTERS = {
   All: () => true,
@@ -20,22 +20,21 @@ export function RunsPage() {
   const [filter, setFilter] = useState<Filter>("All");
   const [search, setSearch] = useState("");
   const [showReplays, setShowReplays] = useState(true);
+  const [showTests, setShowTests] = useState(false);
   const runs = useQuery({ queryKey: ["runs"], queryFn: listRuns, refetchInterval: 3000 });
 
   const wanted = search.trim().toLowerCase();
   const inScope = (runs.data ?? []).filter(
     (run) =>
       (showReplays || run.mode !== "replay") &&
+      (showTests || run.mode !== "test") &&
       `${run.id} ${run.agent_name} ${requestText(run.input)}`.toLowerCase().includes(wanted),
   );
   const visible = inScope.filter(FILTERS[filter]);
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-label text-3xl font-semibold">Agent Flight Recorder</h1>
-        {runs.data && runs.data.length > 0 && <SampleButton />}
-      </header>
+      <PageHeader>{runs.data && runs.data.length > 0 && <SampleButton />}</PageHeader>
 
       {runs.error && (
         <p role="alert" className="mt-6 rounded border border-fail/50 px-4 py-3 text-fail">
@@ -70,15 +69,8 @@ export function RunsPage() {
                 className="w-full bg-transparent outline-none placeholder:text-dim"
               />
             </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={showReplays}
-                onChange={(event) => setShowReplays(event.target.checked)}
-                className="accent-beam"
-              />
-              Show replays
-            </label>
+            <Toggle label="Show replays" on={showReplays} onChange={setShowReplays} />
+            <Toggle label="Show live test runs" on={showTests} onChange={setShowTests} />
           </div>
           {visible.length > 0 ? (
             <RunsTable runs={visible} />
@@ -88,6 +80,15 @@ export function RunsPage() {
         </>
       )}
     </main>
+  );
+}
+
+function Toggle({ label, on, onChange }: { label: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-2">
+      <input type="checkbox" checked={on} onChange={(event) => onChange(event.target.checked)} className="accent-beam" />
+      {label}
+    </label>
   );
 }
 
@@ -121,9 +122,13 @@ function RunsTable({ runs }: { runs: RunSummary[] }) {
                     <>
                       <Repeat aria-hidden size={13} /> Replay of {run.parent_run_id}
                     </>
+                  ) : run.mode === "test" ? (
+                    <>
+                      <FlaskConical aria-hidden size={13} /> Live test run
+                    </>
                   ) : run.fork ? (
                     <>
-                      <GitBranch aria-hidden size={13} /> Fork of {run.parent_run_id} at step {run.fork.step}
+                      <GitBranch aria-hidden size={13} /> Fork of {run.parent_run_id ?? "another run"} at step {run.fork.step}
                     </>
                   ) : (
                     run.agent_name

@@ -10,8 +10,8 @@ from shop_agent import agent
 
 
 @pytest.fixture
-def client(store):
-    return TestClient(create_app(store), base_url="http://localhost")
+def client(store, tmp_path):
+    return TestClient(create_app(store, tmp_path / "flight_tests"), base_url="http://localhost")
 
 
 def test_sample_loads_once_and_still_replays_exactly(client):
@@ -96,3 +96,40 @@ def test_forking_over_http(client, store, ollama):
     refused = client.post(f"/api/runs/{sample}/fork", json={"step": 99})
     assert refused.status_code == 409
     assert "no step 99" in refused.json()["detail"]
+
+
+def test_saved_tests_over_http(client, ollama):
+    sample = client.post("/api/sample").json()["id"]
+    settings = {"name": "late-refund", "runs": 2, "required_pass_rate": 1}
+    assert client.post(f"/api/runs/{sample}/tests", json=settings).status_code == 201
+    assert client.post(f"/api/runs/{sample}/tests", json=settings).status_code == 409
+    check = "/api/tests/late-refund/check"
+    assert client.post(check, json={"live": False}).json()["outcome"] == "unproven"
+    assert client.post("/api/tests/nope/check", json={"live": False}).status_code == 404
+
+    decline = {"role": "assistant", "content": '{"reply": "No", "decision": "no_refund"}'}
+    look_things_up = [
+        {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [{"function": {"name": name, "arguments": {"order_id": "A-1001"}}}],
+        }
+        for name in ("lookup_order", "check_refund_policy")
+    ]
+    ollama.script = [*look_things_up, decline, decline] * 2
+    assert client.post(check, json={"live": True}).status_code == 202
+    deadline = time.monotonic() + 10
+    while True:
+        [test] = client.get("/api/tests").json()
+        if test["results"][0]["outcome"] != "running":
+            break
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    result = test["results"][0]
+    assert (result["outcome"], result["passes"]) == ("passed", 2)
+    assert not test["recording_passes"]
+
+    keep = f"/api/tests/late-refund/recording/{result['passing_run_id']}"
+    assert client.post(keep).json()["recording_passes"]
+    assert client.post(check, json={"live": False}).json()["outcome"] == "passed"
+    assert client.post(f"/api/tests/late-refund/recording/{sample}").status_code == 409

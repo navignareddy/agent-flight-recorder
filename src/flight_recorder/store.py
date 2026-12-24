@@ -27,7 +27,7 @@ class RunRow(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     agent_name: Mapped[str] = mapped_column(index=True)
     code_version: Mapped[str]
-    mode: Mapped[str]  # record, replay or fork
+    mode: Mapped[str]  # record, replay, fork, or test (one run of a live check)
     status: Mapped[str]  # running, completed, error or diverged
     verdict: Mapped[str | None]  # passed, failed, or empty when it was not judged
     parent_run_id: Mapped[str | None] = mapped_column(ForeignKey("runs.id"), index=True)
@@ -62,6 +62,24 @@ class StepRow(Base):
     input_tokens: Mapped[int | None]
     output_tokens: Mapped[int | None]
     source: Mapped[str] = mapped_column(default="live", server_default="live")
+
+
+class ResultRow(Base):
+    """One check of a saved test."""
+
+    __tablename__ = "test_results"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    test_name: Mapped[str] = mapped_column(index=True)
+    live: Mapped[bool]
+    outcome: Mapped[str]  # running, passed, failed, diverged, unproven or error
+    message: Mapped[str | None]
+    passes: Mapped[int]
+    runs: Mapped[int]
+    required_pass_rate: Mapped[float]
+    run_ids_json: Mapped[Any] = mapped_column(JSON)
+    commit_sha: Mapped[str | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
 def alembic_config(url: str) -> Config:
@@ -144,17 +162,44 @@ class Store:
             )
             return list(db.scalars(query))
 
-    def close_abandoned_forks(self) -> None:
-        """Mark forks that a stopped server left unfinished."""
+    def create_result(self, **fields: Any) -> ResultRow:
+        with Session(self.engine, expire_on_commit=False) as db, db.begin():
+            result = ResultRow(id=uuid.uuid4().hex[:12], created_at=datetime.now(UTC), **fields)
+            db.add(result)
+        return result
+
+    def save_result(self, result: ResultRow, **fields: Any) -> ResultRow:
+        for name, value in fields.items():
+            setattr(result, name, value)
+        with Session(self.engine, expire_on_commit=False) as db, db.begin():
+            db.merge(result)
+        return result
+
+    def list_results(self, test_name: str, limit: int = 20) -> list[ResultRow]:
+        with Session(self.engine, expire_on_commit=False) as db:
+            query = (
+                select(ResultRow)
+                .where(ResultRow.test_name == test_name)
+                .order_by(ResultRow.created_at.desc())
+                .limit(limit)
+            )
+            return list(db.scalars(query))
+
+    def close_abandoned_work(self) -> None:
+        """Mark forks and live checks that a stopped server left unfinished."""
         problem = {
             "module": "builtins",
             "type": "Interrupted",
-            "message": "The server stopped before this fork finished. Fork the step again.",
+            "message": "The server stopped before this run finished. Start it again.",
         }
         with Session(self.engine) as db, db.begin():
-            query = select(RunRow).where(RunRow.mode == "fork", RunRow.status == "running")
+            query = select(RunRow).where(
+                RunRow.mode.in_(["fork", "test"]), RunRow.status == "running"
+            )
             for run in db.scalars(query):
                 run.status, run.error_json = "error", problem
+            for result in db.scalars(select(ResultRow).where(ResultRow.outcome == "running")):
+                result.outcome, result.message = "error", problem["message"]
 
     def count_steps(self, run_ids: list[str]) -> dict[str, int]:
         with Session(self.engine) as db:

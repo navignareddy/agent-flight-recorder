@@ -14,9 +14,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from . import saved_tests
 from .recorder import Edit
 from .runner import AGENTS, prepare_fork, replay
-from .store import RunRow, Store, as_utc
+from .saved_tests import SavedTest
+from .stats import likely_range
+from .store import ResultRow, RunRow, Store, as_utc
 
 WEB_FOLDER = Path(__file__).parent / "web"
 LOCAL_HOSTS = ["localhost", "127.0.0.1"]
@@ -87,7 +90,36 @@ class ForkRequest(BaseModel):
     edit: EditRequest | None = None
 
 
-def create_app(store: Store) -> FastAPI:
+class SaveTestRequest(BaseModel):
+    name: str
+    runs: int
+    required_pass_rate: float
+
+
+class CheckRequest(BaseModel):
+    live: bool
+
+
+def result_summary(store: Store, result: ResultRow) -> dict[str, Any]:
+    low, high = likely_range(result.passes, result.runs)
+    return {
+        "id": result.id,
+        "live": result.live,
+        "outcome": result.outcome,
+        "message": result.message,
+        "passes": result.passes,
+        "finished_runs": len(result.run_ids_json),
+        "runs": result.runs,
+        "required_pass_rate": result.required_pass_rate,
+        "likely_range": [low, high],
+        "run_ids": result.run_ids_json,
+        "passing_run_id": saved_tests.passing_run(store, result) if result.live else None,
+        "commit_sha": result.commit_sha,
+        "created_at": as_utc(result.created_at).isoformat(),
+    }
+
+
+def create_app(store: Store, tests_folder: Path = saved_tests.DEFAULT_FOLDER) -> FastAPI:
     app = FastAPI(title="Agent Flight Recorder")
     # The server has no login, so only pages it served itself may use it. Checking Host stops a
     # website from reaching it under another name; checking Origin stops cross-site requests.
@@ -118,19 +150,17 @@ def create_app(store: Store) -> FastAPI:
     def get_run(run_id: str) -> dict:
         return run_details(store, load(run_id))
 
-    def load_with_agent(run_id: str) -> RunRow:
-        run = load(run_id)
-        if run.agent_name not in AGENTS:
+    def require_agent(name: str) -> None:
+        if name not in AGENTS:
             raise HTTPException(
                 409,
-                f"The agent {run.agent_name} is not loaded. Start the server with "
+                f"The agent {name} is not loaded. Start the server with "
                 "--app and the module that contains it.",
             )
-        return run
 
     @app.post("/api/runs/{run_id}/replay")
     def replay_run(run_id: str) -> dict:
-        load_with_agent(run_id)
+        require_agent(load(run_id).agent_name)
         try:
             return run_details(store, replay(store, run_id))
         except ValueError as problem:
@@ -139,7 +169,7 @@ def create_app(store: Store) -> FastAPI:
     @app.post("/api/runs/{run_id}/fork", status_code=202)
     def fork_run(run_id: str, request: ForkRequest) -> dict:
         """Start a fork and answer at once. The model can take a while, so the page follows it."""
-        load_with_agent(run_id)
+        require_agent(load(run_id).agent_name)
         edit = Edit(request.edit.field, request.edit.value) if request.edit else None
         try:
             pending = prepare_fork(store, run_id, request.step, edit)
@@ -147,6 +177,70 @@ def create_app(store: Store) -> FastAPI:
             raise HTTPException(409, str(problem)) from None
         threading.Thread(target=pending.finish, daemon=True).start()
         return {"id": pending.run_id}
+
+    def test_summary(test: SavedTest) -> dict:
+        return {
+            "name": test.name,
+            "agent_name": test.agent_name,
+            "runs": test.runs,
+            "required_pass_rate": test.required_pass_rate,
+            "recording_passes": test.recording_passes,
+            "step": (test.recording["run"]["fork_json"] or {}).get("step"),
+            "results": [result_summary(store, result) for result in store.list_results(test.name)],
+        }
+
+    def load_test(name: str) -> SavedTest:
+        try:
+            return saved_tests.load_test(tests_folder, name)
+        except KeyError:
+            raise HTTPException(404, f"There is no test called {name}.") from None
+
+    @app.get("/api/tests")
+    def list_tests() -> list[dict]:
+        return [test_summary(test) for test in saved_tests.load_tests(tests_folder)]
+
+    @app.post("/api/runs/{run_id}/tests", status_code=201)
+    def save_test(run_id: str, request: SaveTestRequest) -> dict:
+        load(run_id)
+        try:
+            return test_summary(
+                saved_tests.save_test(
+                    store,
+                    tests_folder,
+                    run_id,
+                    request.name,
+                    request.runs,
+                    request.required_pass_rate,
+                )
+            )
+        except ValueError as problem:
+            raise HTTPException(409, str(problem)) from None
+
+    @app.post("/api/tests/{name}/check", status_code=202)
+    def check_test(name: str, request: CheckRequest) -> dict:
+        """The quick check answers at once. A live check carries on in the background."""
+        test = load_test(name)
+        require_agent(test.agent_name)
+        if not request.live:
+            return result_summary(store, saved_tests.quick_check(store, test))
+        if any(result.outcome == "running" for result in store.list_results(name)):
+            raise HTTPException(409, "A live check of this test is already running.")
+        result = saved_tests.start_live_check(store, test)
+        summary = result_summary(store, result)
+        threading.Thread(
+            target=saved_tests.finish_live_check, args=(store, test, result), daemon=True
+        ).start()
+        return summary
+
+    @app.post("/api/tests/{name}/recording/{run_id}")
+    def update_recording(name: str, run_id: str) -> dict:
+        test = load_test(name)
+        load(run_id)
+        try:
+            saved_tests.update_recording(store, tests_folder, test, run_id)
+        except ValueError as problem:
+            raise HTTPException(409, str(problem)) from None
+        return test_summary(test)
 
     @app.post("/api/sample")
     def load_sample() -> dict:
@@ -157,10 +251,10 @@ def create_app(store: Store) -> FastAPI:
     return app
 
 
-def serve(store: Store, port: int, open_browser: bool) -> None:
-    store.close_abandoned_forks()
+def serve(store: Store, tests_folder: Path, port: int, open_browser: bool) -> None:
+    store.close_abandoned_work()
     url = f"http://localhost:{port}"
     print(f"Agent Flight Recorder is at {url}  (press Ctrl+C to stop)")
     if open_browser:
         threading.Timer(1, webbrowser.open, [url]).start()
-    uvicorn.run(create_app(store), host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(create_app(store, tests_folder), host="127.0.0.1", port=port, log_level="warning")

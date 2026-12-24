@@ -12,6 +12,7 @@ import { HashRouter, Route, Routes } from "react-router";
 import { ComparePage } from "./ComparePage";
 import { FlightDeck } from "./FlightDeck";
 import { RunsPage } from "./RunsPage";
+import { TestsPage } from "./TestsPage";
 import { Notice } from "./ui";
 
 // Requests go to a server on the same machine, so there is no need to wait and retry.
@@ -26,6 +27,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/" element={<RunsPage />} />
         <Route path="/runs/:id" element={<FlightDeck />} />
         <Route path="/runs/:id/compare" element={<ComparePage />} />
+        <Route path="/tests" element={<TestsPage />} />
         <Route path="*" element={<Notice title="There is no page here." />} />
       </Routes>
     </HashRouter>

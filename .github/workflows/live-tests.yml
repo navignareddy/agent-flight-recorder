@@ -1,0 +1,46 @@
+name: Live tests
+
+# Runs the saved tests with a real model on GitHub's machine. No key or account is needed.
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+    inputs:
+      policy:
+        description: "Refund policy text. Pick vague to bring the planted bug back and see the test fail."
+        type: choice
+        options: [clear, vague]
+        default: clear
+
+permissions:
+  contents: read
+
+env:
+  MODEL: qwen3:1.7b
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ollama-models
+          key: ollama-${{ env.MODEL }}
+      - name: Start Ollama
+        run: |
+          mkdir -p ~/ollama-models
+          docker run -d --name ollama -p 127.0.0.1:11434:11434 \
+            -v ~/ollama-models:/root/.ollama/models ollama/ollama:0.40.25
+          timeout 60 sh -c 'until curl -sf localhost:11434/api/version; do sleep 1; done'
+          docker exec ollama ollama pull "$MODEL"
+          sudo chown -R "$USER" ~/ollama-models
+      - name: Run the saved tests
+        env:
+          # The demo agent ships with its planted bug switched on. This switches it off.
+          SHOP_POLICY: ${{ inputs.policy || 'clear' }}
+        run: uv run afr test --live

@@ -30,7 +30,9 @@ def chrome():
 @pytest.fixture
 def page(chrome, tmp_path, ollama):
     store = afr.Store(f"sqlite:///{tmp_path}/web.db")
-    server = uvicorn.Server(uvicorn.Config(create_app(store), port=0, log_level="warning"))
+    server = uvicorn.Server(
+        uvicorn.Config(create_app(store, tmp_path / "flight_tests"), port=0, log_level="warning")
+    )
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     while not server.started:
@@ -40,13 +42,19 @@ def page(chrome, tmp_path, ollama):
     page.set_default_timeout(10_000)
     problems = []
     page.on("pageerror", lambda error: problems.append(str(error)))
-    page.on("console", lambda message: message.type == "error" and problems.append(message.text))
+    page.on("console", lambda message: note_problem(message, problems))
     page.goto(f"http://localhost:{port}")
     yield page
     page.close()
     server.should_exit = True
     thread.join()
     assert problems == []
+
+
+def note_problem(message, problems):
+    # Chrome logs every refused request. A refusal the page explains (409) is not a fault.
+    if message.type == "error" and "409 (Conflict)" not in message.text:
+        problems.append(message.text)
 
 
 def open_sample(page):
@@ -173,3 +181,32 @@ def test_a_fork_without_a_model_says_what_to_do(page, monkeypatch):
     page.get_by_role("button", name="Edit and fork from here").click()
     page.get_by_role("button", name="Run again unchanged").click()
     expect(page.get_by_role("main")).to_contain_text("Open the Ollama app and try again")
+
+
+def test_save_a_test_and_check_it(page, monkeypatch):
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:1")
+    open_sample(page)
+    page.get_by_role("button", name="Save as test").click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("will fail until the agent is fixed")
+    dialog.get_by_label("Name").fill("Late refund")
+    dialog.get_by_label("Live runs").fill("3")
+    dialog.get_by_role("button", name="Save test").click()
+    expect(dialog.get_by_role("alert")).to_contain_text("small letters")
+    dialog.get_by_label("Name").fill("late-refund")
+    dialog.get_by_role("button", name="Save test").click()
+
+    test = page.get_by_role("region", name="late-refund")
+    expect(test).to_contain_text("Runs the agent 3 times. 80% must pass.")
+    test.get_by_role("button", name="Quick check").click()
+    expect(test).to_contain_text("Not proven yet")
+    test.get_by_role("button", name="Live check").click()
+    expect(test).to_contain_text("Open the Ollama app")
+    test.get_by_text("History (2)").click()
+    test.get_by_role("link", name="Open run 1").click()
+    expect(page.get_by_role("status")).to_contain_text("One run of a live check")
+
+
+def test_tests_page_explains_itself_when_empty(page):
+    page.get_by_role("link", name="Tests").click()
+    expect(page.get_by_role("main")).to_contain_text("Make sure a bug stays fixed")

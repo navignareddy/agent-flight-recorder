@@ -25,7 +25,7 @@ export function ComparePage() {
   });
   const error = fork.error ?? original.error;
   if (error) return <Notice title="These runs could not be compared.">{error.message}</Notice>;
-  if (fork.data && !fork.data.fork) {
+  if (fork.data && !(fork.data.fork && parentId)) {
     return <Notice title="There is nothing to compare.">Only a fork can be compared with its original.</Notice>;
   }
   if (!fork.data || !original.data) return null;

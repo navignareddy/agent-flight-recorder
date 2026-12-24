@@ -110,7 +110,7 @@ def _judge(checks: list[dict], steps: list[Step], result: dict) -> dict:
     return {"failed_checks_json": failed, "verdict": "failed" if failed or crashed else "passed"}
 
 
-def _load_source(store: Store, run_id: str) -> RunRow:
+def load_source(store: Store, run_id: str) -> RunRow:
     """Load a run that has steps of its own to replay or fork."""
     run = store.get_run(run_id)
     if run.mode == "replay":
@@ -124,7 +124,7 @@ def _load_source(store: Store, run_id: str) -> RunRow:
 
 def replay(store: Store, run_id: str) -> RunRow:
     """Run the agent's current code against a recording. No model or tool is called."""
-    original = _load_source(store, run_id)
+    original = load_source(store, run_id)
     agent = AGENTS[original.agent_name]
     steps = recorded_steps(original)
     session = ReplaySession(steps)
@@ -194,8 +194,7 @@ def fork(
 def prepare_fork(
     store: Store, run_id: str, step: int, edit: Edit | None = None, seed: int | None = None
 ) -> PendingFork:
-    original = _load_source(store, run_id)
-    agent = AGENTS[original.agent_name]
+    original = load_source(store, run_id)
     steps = recorded_steps(original)
     if not 1 <= step <= len(steps):
         raise ValueError(f"Run {run_id} has steps 1 to {len(steps)}, so it has no step {step}.")
@@ -203,16 +202,39 @@ def prepare_fork(
         # The agent gets the redacted edit too, so that replaying the fork matches.
         edit = Edit(edit.field, redact(to_json_value(edit.value, "The edit")))
         _check_edit(steps[step - 1], edit)
+    return _prepare(store, original, "fork", step, edit, seed)
+
+
+def rerun(store: Store, run_id: str) -> RunRow:
+    """Run a recorded run again for a live check, with a new seed and no real side effects.
+
+    A fork is forked again with the same edit. Any other run starts from the beginning.
+    """
+    original = load_source(store, run_id)
+    step, edit = 0, None
+    if original.fork_json:
+        step = original.fork_json["step"]
+        edit = Edit(**original.fork_json["edit"]) if original.fork_json["edit"] else None
+    return _prepare(store, original, "test", step, edit).finish()
+
+
+def _prepare(
+    store: Store, original: RunRow, mode: str, step: int, edit: Edit | None, seed: int | None = None
+) -> PendingFork:
+    agent = AGENTS[original.agent_name]
+    steps = recorded_steps(original)
     seed = secrets.randbelow(2**31) if seed is None else seed
+    fork = {"step": step, "edit": asdict(edit) if edit else None, "seed": seed}
     fork_id = store.create_run(
         agent_name=agent.name,
         code_version=agent.code_version,
-        mode="fork",
-        parent_run_id=run_id,
+        mode=mode,
+        parent_run_id=original.id,
         input_json=original.input_json,
         config_json=original.config_json,
         checks_json=original.checks_json,
-        fork_json={"step": step, "edit": asdict(edit) if edit else None, "seed": seed},
+        # A test run from the beginning is not a fork, because it reuses nothing.
+        fork_json=fork if step else None,
     )
 
     def finish() -> RunRow:
@@ -221,7 +243,7 @@ def prepare_fork(
             step,
             edit,
             seed,
-            clock_offset=_recorded_at(store, original) - datetime.now(UTC),
+            clock_offset=recorded_at(store, original) - datetime.now(UTC),
             save_step=lambda saved: store.add_step(fork_id, saved),
         )
         try:
@@ -264,8 +286,8 @@ def _check_edit(step: Step, edit: Edit) -> None:
         raise ValueError("The random number must be at least 0 and less than 1.")
 
 
-def _recorded_at(store: Store, run: RunRow) -> datetime:
-    """When the live run at the root of a chain of forks began."""
-    while run.mode == "fork":
+def recorded_at(store: Store, run: RunRow) -> datetime:
+    """When the live run at the root of a chain of forks and test runs began."""
+    while run.parent_run_id:
         run = store.get_run(run.parent_run_id)
     return as_utc(run.created_at)

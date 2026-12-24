@@ -3,7 +3,7 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export type RunSummary = {
   id: string;
   agent_name: string;
-  mode: "record" | "replay" | "fork";
+  mode: "record" | "replay" | "fork" | "test";
   status: "running" | "completed" | "error" | "diverged";
   verdict: "passed" | "failed" | null;
   parent_run_id: string | null;
@@ -83,4 +83,41 @@ export const replayRun = (id: string) =>
   request<Run>(`/runs/${encodeURIComponent(id)}/replay`, "POST");
 export const forkRun = (id: string, step: number, edit: Edit | null) =>
   request<{ id: string }>(`/runs/${encodeURIComponent(id)}/fork`, "POST", { step, edit });
+
+export type TestOutcome = "running" | "passed" | "failed" | "diverged" | "unproven" | "error";
+
+export type TestResult = {
+  id: string;
+  live: boolean;
+  outcome: TestOutcome;
+  message: string | null;
+  passes: number;
+  finished_runs: number;
+  runs: number;
+  required_pass_rate: number;
+  likely_range: [number, number];
+  run_ids: string[];
+  passing_run_id: string | null;
+  commit_sha: string | null;
+  created_at: string;
+};
+
+export type SavedTest = {
+  name: string;
+  agent_name: string;
+  runs: number;
+  required_pass_rate: number;
+  recording_passes: boolean;
+  step: number | null;
+  results: TestResult[];
+};
+
+export const listTests = () => request<SavedTest[]>("/tests");
+export const saveTest = (runId: string, name: string, runs: number, required_pass_rate: number) =>
+  request<SavedTest>(`/runs/${encodeURIComponent(runId)}/tests`, "POST", { name, runs, required_pass_rate });
+export const checkTest = (name: string, live: boolean) =>
+  request<TestResult>(`/tests/${encodeURIComponent(name)}/check`, "POST", { live });
+export const updateRecording = (name: string, runId: string) =>
+  request<SavedTest>(`/tests/${encodeURIComponent(name)}/recording/${encodeURIComponent(runId)}`, "POST");
+
 export const loadSample = () => request<{ id: string }>("/sample", "POST");

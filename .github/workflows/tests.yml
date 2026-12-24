@@ -37,6 +37,8 @@ jobs:
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync pytest -n auto
+      - name: Replay the saved tests
+        run: uv run --no-sync afr test
 
   web:
     runs-on: ubuntu-latest
