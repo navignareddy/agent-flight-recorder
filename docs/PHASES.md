@@ -1,5 +1,84 @@
 # Phase reports
 
+## Phase 6: guided tour, online demo and video
+
+Built 24 December 2026. The online demo is not public yet.
+
+**Passed**
+
+- A 60-second guided tour. A browser test follows it from start to end, and checks that what it says about
+  the sample is true.
+- The online demo works in Chrome. The tour, all 27 recorded runs, replay, compare, the root-cause report
+  and the tests page opened without a browser error. Buttons that need a server say so.
+- A [2-minute video](demo.mp4), silent with captions. It shows the online demo's real recordings.
+
+**Problems found and fixed**
+
+- The model's answer was below the conversation and often off the screen. It now comes first.
+
+**Not done yet**
+
+- The demo has no public address. GitHub Pages has to be switched on once by the repository's owner:
+  [Settings, Pages](https://github.com/navignareddy/agent-flight-recorder/settings/pages), then set Source
+  to "GitHub Actions". Then run the
+  [Online demo](https://github.com/navignareddy/agent-flight-recorder/actions/workflows/demo.yml) workflow.
+
+**Not checked**
+
+- Safari, Firefox, phones, and anything on a Mac.
+- The publishing step itself, because Pages is still off.
+
+**Try it:** click **Take the 60-second tour** on the start page.
+
+## Phase 5: root-cause search
+
+Finished 24 December 2026.
+
+**Passed**
+
+- The search named the right step for 10 of 10 planted bugs, with the real model on
+  [GitHub's machines](https://github.com/navignareddy/agent-flight-recorder/actions/runs/51516359927).
+  Blaming the first step that differs from a good run would have been right for 5 of 10.
+
+  | Planted bug | Faulty step | Passed with the good result swapped in | Passed with the step as it was |
+  |---|---|---|---|
+  | Vague policy | 5, policy | 10 of 10 | 0 of 10 |
+  | Outdated policy | 5, policy | 10 of 10 | 0 of 10 |
+  | Policy for another product | 5, policy | 10 of 10 | 0 of 10 |
+  | "All sales are final" policy | 5, policy | 10 of 10 | 0 of 10 |
+  | 3-day policy | 5, policy | 10 of 10 | 0 of 10 |
+  | Wrong delivery date | 4, order | 10 of 10 | 1 of 10 |
+  | Wrong order age | 4, order | 10 of 10 | 0 of 10 |
+  | Order not found | 4, order | 10 of 10 | 0 of 10 |
+  | Model makes the wrong decision | 6, model | 10 of 10 | 0 of 10 |
+  | Model opens the wrong order | 3, model | 10 of 10 | 0 of 10 |
+
+- The five policy bugs also had a harmless change in the step before. The search tried that step first
+  each time and rightly passed over it.
+- On the sample failure, the policy step came out as the cause: 30 of 30 runs passed with the good policy
+  swapped in and 0 of 30 with the vague one. This repeats phase 3's main result with Ollama's copy of the
+  model.
+- 176 automated tests. They include a failure that no single step explains, where the search says so.
+
+**Problems found and fixed**
+
+- In the first benchmark, 4 of the 10 bugs could not be set up, because the agent's instructions were
+  too weak for Ollama's copy of the model. One added field, the order's warehouse, was enough to make it
+  hand out a refund. The 6 bugs that could be set up were all found. The table is from the second
+  benchmark, after the fix described under phase 4.
+- One test depended on luck and failed now and then. Its random numbers are now fixed.
+
+**Not checked**
+
+- Subtle bugs. All ten here break the agent almost every time. A step that only lowers the pass rate a
+  little needs many more runs, and the search may say that it found nothing.
+- Failures that need two faulty steps together.
+- Longer runs, other agents and other models. I wrote both the bugs and the search, for one small agent.
+- The benchmark leaves out the search's own double-check, to save time.
+- Safari, Firefox, and anything on a Mac.
+
+**Try it:** follow [Let it find the cause](../README.md#let-it-find-the-cause).
+
 ## Phase 4: save as test
 
 Finished 24 December 2026.

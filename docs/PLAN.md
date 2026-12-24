@@ -144,8 +144,8 @@ A phase is done when its tests pass in GitHub Actions and [PHASES.md](https://gi
 | 2 | 6-7 | API server, runs list and timeline UI | Built |
 | 3 | 8-9 | Fork and compare | Built |
 | 4 | 10-11 | Save as test, GitHub Action for saved tests | Built |
-| 5 | 12 | Root-cause search and screen, set of 10 planted bugs | |
-| 6 | 13-14 | Browser tests, hosting, README, 2-minute video | |
+| 5 | 12 | Root-cause search and screen, set of 10 planted bugs | Built |
+| 6 | 13-14 | Browser tests, hosting, README, 2-minute video | Built. Hosting waits for GitHub Pages to be switched on |
 
 ## 9. Testing and numbers to measure
 
@@ -158,12 +158,12 @@ A phase is done when its tests pass in GitHub Actions and [PHASES.md](https://gi
 | Replay match rate | 20 of 20 real model runs; 100 of 100 repeats of one run |
 | Recording overhead per step | About 2 to 5 ms (Linux cloud machine, 4 cores) |
 | Replay time compared with live run | 0.9 ms against 19.5 s (medians of 20 real runs, model on CPU) |
-| Correct forks of the sample failure | 10 of 10 with the policy step fixed, 0 of 10 with no change |
-| Planted bugs located by root-cause search | _measure, e.g. x of 10_ |
+| Correct forks of the sample failure | 30 of 30 with the policy step fixed, 0 of 30 with no change |
+| Planted bugs located by root-cause search | 10 of 10. Blaming the first step that differs: 5 of 10 |
 
 ## 10. Hosting for free
 
-Publish the UI as a static site (GitHub Pages or Vercel's Hobby plan, which is for non-commercial use) that loads recorded sample runs from JSON files. It needs no server or GPU. Live recording and forking run locally with `docker compose up`.
+Publish the UI as a static site (GitHub Pages or Vercel's Hobby plan, which is for non-commercial use) that loads recorded sample runs from JSON files. It needs no server or GPU. Live recording and forking run locally with `uv run afr serve`.
 
 If you want a hosted backend, Render's free web service plus Neon works, but Render sleeps after 15 idle minutes and takes about a minute to wake.
 
@@ -185,4 +185,4 @@ If you want a hosted backend, Render's free web service plus Neon works, but Ren
 
 **Skills:** Python, FastAPI, PostgreSQL, React, TypeScript, LLM agents, evaluation, CI/CD.
 
-> Built an agent debugger that records and replays LLM runs, forks them at any step, and locates failing steps; [measured result].
+> Built an agent debugger that records and replays LLM runs, forks them at any step, and locates failing steps; it found the faulty step for 10 of 10 planted bugs.

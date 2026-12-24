@@ -7,10 +7,13 @@ investigate. This tool saves everything the agent asked for during a run (model 
 results, the time, random numbers). You can then run the agent again on those saved answers and
 get the same run, without calling the model or any tool.
 
-**What works today:** recording, exact replay, pointing at the step where changed code stops
-matching the recording, forking a run at any step, saving a run as a test that GitHub checks, and web
-screens for all of it. Root-cause search is next. See the
-[plan](docs/PLAN.md) and the [phase reports](docs/PHASES.md).
+- **Replay** a run exactly. If you changed the agent, it names the step where the new code parts ways.
+- **Fork** a run at any step: change what the step returned, and run on from there.
+- **Find the cause** of a failure by swapping in steps from a run that went well.
+- **Save a run as a test** that GitHub checks on every change.
+
+[Watch the 2-minute video](docs/demo.mp4). The [phase reports](docs/PHASES.md) say what was tested, what
+was not, and what went wrong on the way. The [plan](docs/PLAN.md) explains the design.
 
 ## Try it on a Mac
 
@@ -25,8 +28,9 @@ cd agent-flight-recorder
 uv run afr serve
 ```
 
-Your browser opens the Flight Recorder. Click **Load sample failure** to open a real run in which
-the agent promised a refund it should have refused. Use the arrow keys to move through the steps,
+Your browser opens the Flight Recorder. Click **Take the 60-second tour**, or **Load sample failure** to
+look around by yourself. The sample is a real run in which the agent promised a refund it should have
+refused. Use the arrow keys to move through the steps,
 or press space to play them. Step 5 is the vague policy text, and step 6 is where the model gives
 in. Click **Replay** to run the agent again on the recorded answers.
 
@@ -48,6 +52,17 @@ The agent should now refuse, and **Compare with the original** shows both runs s
 
 Try **Run again unchanged** too. It gives the agent another chance with the old text, so you can see
 whether your edit made the difference or luck did.
+
+### Let it find the cause
+
+Open the sample failure and click **Find the cause**. This also needs Ollama. The search compares the
+failed run with a good one that comes with the sample. For each step that differs, it runs the agent 10
+times with the good result swapped in and 10 times with the step as it was. Then it double-checks the
+first step that makes a clear difference with 40 more runs, so allow 5 to 15 minutes. You can watch the
+bars fill in. It should name step 5, `check_refund_policy`.
+
+For your own agent, the search needs one run that passed with the same request. In Terminal, use
+`uv run afr root-cause YOUR_RUN_ID`.
 
 ### Record your own
 
@@ -133,6 +148,8 @@ tags are right. Code that changes something without going through a recorded too
 
 ## Limits
 
+- Root-cause search looks for one faulty step. If two steps only cause the failure together, it says
+  that no single step explains it.
 - Replay is only as exact as what you record. A direct call to `datetime.now()`, a file read or an
   unrecorded web request can still change between runs.
 - Arguments and results of recorded functions must be plain JSON.
@@ -150,6 +167,9 @@ uv run --extra dev pytest -n auto
 This tests with SQLite. Set `TEST_POSTGRES_URL` to a throwaway PostgreSQL database to test with
 that too. The browser tests use Google Chrome and are skipped if it is not installed. GitHub Actions
 runs everything on every push.
+
+The online demo is the same screens with recorded answers in place of the server. `npm run build:demo`
+builds it, and `scripts/record_demo.py` records the answers again.
 
 The web screens are in `web/` (React and TypeScript). After changing them, run `npm ci` once and then
 `npm run build` in that folder, and commit the result. The built files are part of the repository so

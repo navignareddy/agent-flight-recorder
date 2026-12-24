@@ -86,11 +86,12 @@ function EntryBody({ run, entry, position, raw }: BodyProps) {
     const seen = previous ? (messagesIn(previous.input)?.length ?? 0) : 0;
     return (
       <>
-        <Section title="What the model was told">
-          <Conversation messages={messages} seen={Math.min(seen, messages.length)} />
-        </Section>
-        <Section title="What it answered">
+        {/* The answer comes first, because the conversation can fill the screen. */}
+        <Section title="What the model answered">
           {answer ?? (reply ? <MessageBlock message={reply} /> : <JsonBlock value={step.output} />)}
+        </Section>
+        <Section title="What it was told">
+          <Conversation messages={messages} seen={Math.min(seen, messages.length)} />
         </Section>
       </>
     );
