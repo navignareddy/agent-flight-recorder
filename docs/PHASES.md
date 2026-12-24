@@ -1,5 +1,34 @@
 # Phase reports
 
+## Phase 2: web screens
+
+Finished 24 December 2026.
+
+**Passed**
+
+- 86 automated tests, up from 71. Five of them click through the screens in a real Chrome browser and
+  also fail on any browser error. [GitHub
+  Actions](https://github.com/navignareddy/agent-flight-recorder/actions) runs them on every push.
+- The sample failure opens at the failed check, and replaying it gives an exact match.
+- Changing the agent's instructions and pressing Replay shows the step and the exact words that
+  changed.
+- Requests from other websites are refused.
+
+**Problems found and fixed**
+
+- In current Chrome, moving between steps crashed the page. The browser tests now cover it.
+- Replays first showed the original run's token counts. They now show 0, because a replay calls no
+  model.
+
+**Not checked**
+
+- Safari, Firefox, and anything on a Mac.
+- Screens narrower than a laptop. The run screen scrolls sideways below 1024 pixels.
+- Runs with hundreds of steps.
+
+**Try it:** follow [Look at a recorded failure](../README.md#look-at-a-recorded-failure). It needs no
+AI model.
+
 ## Phase 1: demo agent, recorder and exact replay
 
 Finished 24 December 2026.
@@ -41,4 +70,4 @@ This points the right way, but 10 runs each is too few to prove it.
   would.
 - Agents other than the demo and small test agents.
 
-**Try it:** follow [Try it on a Mac](../README.md#try-it-on-a-mac).
+**Try it:** follow [Record your own](../README.md#record-your-own).

@@ -7,7 +7,7 @@ from typing import Any
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import JSON, DateTime, ForeignKey, create_engine, event, select
+from sqlalchemy import JSON, DateTime, ForeignKey, create_engine, event, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 from .recorder import Step
@@ -130,6 +130,41 @@ class Store:
         with Session(self.engine, expire_on_commit=False) as db:
             query = select(RunRow).order_by(RunRow.created_at.desc()).limit(limit)
             return list(db.scalars(query))
+
+    def count_steps(self, run_ids: list[str]) -> dict[str, int]:
+        with Session(self.engine) as db:
+            query = (
+                select(StepRow.run_id, func.count())
+                .where(StepRow.run_id.in_(run_ids))
+                .group_by(StepRow.run_id)
+            )
+            return {run_id: count for run_id, count in db.execute(query)}
+
+    def export_run(self, run_id: str) -> dict[str, Any]:
+        """Turn a recorded run into plain JSON that `import_run` can load elsewhere."""
+        run = self.get_run(run_id)
+        steps = [_columns(step) for step in run.steps]
+        for step in steps:
+            del step["run_id"]
+        return {
+            "run": _columns(run) | {"created_at": run.created_at.isoformat()},
+            "steps": steps,
+        }
+
+    def import_run(self, exported: dict[str, Any]) -> str:
+        """Add an exported run. Does nothing if a run with the same id is already stored."""
+        fields = exported["run"]
+        with Session(self.engine) as db, db.begin():
+            if db.get(RunRow, fields["id"]) is None:
+                created_at = datetime.fromisoformat(fields["created_at"])
+                db.add(RunRow(**fields | {"created_at": created_at}))
+                db.flush()
+                db.add_all(StepRow(run_id=fields["id"], **step) for step in exported["steps"])
+        return fields["id"]
+
+
+def _columns(row: Base) -> dict[str, Any]:
+    return {column.key: getattr(row, column.key) for column in row.__table__.columns}
 
 
 def recorded_steps(run: RunRow) -> list[Step]:

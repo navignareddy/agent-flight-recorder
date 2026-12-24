@@ -1,0 +1,31 @@
+import "@fontsource/barlow/latin-400.css";
+import "@fontsource/barlow/latin-500.css";
+import "@fontsource/barlow/latin-600.css";
+import "@fontsource/barlow-condensed/latin-600.css";
+import "@fontsource/jetbrains-mono/latin-400.css";
+import "./index.css";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createRoot } from "react-dom/client";
+import { HashRouter, Route, Routes } from "react-router";
+
+import { FlightDeck } from "./FlightDeck";
+import { RunsPage } from "./RunsPage";
+import { Notice } from "./ui";
+
+// Requests go to a server on the same machine, so there is no need to wait and retry.
+const queries = new QueryClient({
+  defaultOptions: { queries: { retry: false, networkMode: "always" }, mutations: { networkMode: "always" } },
+});
+
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={queries}>
+    <HashRouter>
+      <Routes>
+        <Route path="/" element={<RunsPage />} />
+        <Route path="/runs/:id" element={<FlightDeck />} />
+        <Route path="*" element={<Notice title="There is no page here." />} />
+      </Routes>
+    </HashRouter>
+  </QueryClientProvider>,
+);

@@ -3,7 +3,7 @@
 > Record an AI agent's run, replay it exactly, change one step, and find out which step caused the failure.
 
 **Build window:** weeks 1-2 (assumes 25-30 hours a week)
-**Status:** phase 1 (demo agent, recorder, exact replay) is built. See [the phase report](https://github.com/navignareddy/agent-flight-recorder/blob/main/docs/PHASES.md) for what was tested.
+**Status:** phases 1 (demo agent, recorder, exact replay) and 2 (web screens) are built. See [the phase report](https://github.com/navignareddy/agent-flight-recorder/blob/main/docs/PHASES.md) for what was tested.
 **Code:** <https://github.com/navignareddy/agent-flight-recorder>
 
 ## 1. The problem and the user
@@ -76,7 +76,9 @@ flowchart LR
 
 ### API
 
-`POST /runs`, `POST /runs/{id}/steps`, `GET /runs/{id}`, `POST /runs/{id}/replay`, `POST /runs/{id}/fork`, `POST /tests`, `WS /runs/{id}/live`
+Built: `GET /api/runs`, `GET /api/runs/{id}`, `POST /api/runs/{id}/replay`, `POST /api/sample`. Later: `POST /api/runs/{id}/fork`, `POST /api/tests`.
+
+The recorder writes to the database itself, so there are no routes for adding runs or steps. The screens ask again every few seconds, which is enough to follow a running agent without a WebSocket. The server has no login, so it accepts requests only from this computer and from its own pages.
 
 ## 5. Demo agent
 
@@ -136,8 +138,8 @@ A phase is done when its tests pass in GitHub Actions and [PHASES.md](https://gi
 | Phase | Days | Work | State |
 |---|---|---|---|
 | 1 | 1-5 | Demo agent, database, recorder, exact replay with divergence detection | Built |
-| 2 | 6-7 | API server, runs list and timeline UI | Next |
-| 3 | 8-9 | Fork and compare | |
+| 2 | 6-7 | API server, runs list and timeline UI | Built |
+| 3 | 8-9 | Fork and compare | Next |
 | 4 | 10-11 | Save as test, GitHub Action for saved tests | |
 | 5 | 12 | Root-cause search and screen, set of 10 planted bugs | |
 | 6 | 13-14 | Browser tests, hosting, README, 2-minute video | |

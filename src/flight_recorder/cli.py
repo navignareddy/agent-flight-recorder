@@ -1,4 +1,4 @@
-"""Command line: record, replay, list and show runs."""
+"""Command line: record, replay, list and show runs, or open the web screens."""
 
 import argparse
 import importlib
@@ -8,6 +8,7 @@ import secrets
 import sys
 
 from .runner import AGENTS, record, replay
+from .server import serve
 from .store import DEFAULT_URL, RunRow, Store
 
 
@@ -84,6 +85,9 @@ def main(argv: list[str] | None = None) -> int:
     show_command.add_argument("run_id")
     list_command = commands.add_parser("list", help="list recent runs")
     list_command.add_argument("--limit", type=int, default=20)
+    serve_command = commands.add_parser("serve", help="open the web screens")
+    serve_command.add_argument("--port", type=int, default=4747)
+    serve_command.add_argument("--no-open", action="store_true", help="do not open a browser")
     args = parser.parse_args(argv)
 
     if args.command == "record" and args.until_failed > 1 and args.seed is not None:
@@ -92,6 +96,9 @@ def main(argv: list[str] | None = None) -> int:
     app = importlib.import_module(args.app)
     store = Store(args.db)
     try:
+        if args.command == "serve":
+            serve(store, args.port, open_browser=not args.no_open)
+            return 0
         if args.command == "list":
             for run in store.list_runs(args.limit):
                 print(f"{run.created_at:%Y-%m-%d %H:%M}  {run.agent_name}  {_summary(run)}")

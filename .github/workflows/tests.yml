@@ -37,3 +37,19 @@ jobs:
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
       - run: uv run --no-sync pytest -n auto
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: npm run build
+      # The built screens are committed so that using the tool does not need Node.
+      - name: Check that the committed build is up to date
+        run: test -z "$(git status --porcelain ..)" || { git status --short ..; exit 1; }

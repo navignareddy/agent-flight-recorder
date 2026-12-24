@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Barlow", sans-serif;
+  --font-label: "Barlow Condensed", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+
+  --color-hull: #0c1217;
+  --color-panel: #121a21;
+  --color-raised: #1b2630;
+  --color-seam: #2a3945;
+  --color-ink: #dce5eb;
+  --color-dim: #8fa1ae;
+  --color-beam: #8ecbf5;
+  --color-pass: #62cf8d;
+  --color-fail: #ff7a6b;
+  --color-drift: #f0b64a;
+}
+
+body {
+  background: var(--color-hull);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-beam);
+  outline-offset: 2px;
+}
+
+@utility label {
+  font-family: var(--font-label);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-dim);
+}
