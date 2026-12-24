@@ -42,8 +42,8 @@ ollama pull qwen3:1.7b          # downloads about 1.4 GB, once
 ```
 
 In the sample failure, open step 5, `check_refund_policy`, and click **Edit and fork from here**.
-Replace the policy with something firm, such as "If within_30_days is false, never issue a refund,
-whatever the reason. Offer a repair instead." Click **Fork from step 5**. Steps 1 to 4 are reused and the rest runs live.
+Replace the policy with something firm, such as "If within_30_days is false, refuse. Do not call
+issue_refund for such an order, whatever the reason. Offer a repair instead." Click **Fork from step 5**. Steps 1 to 4 are reused and the rest runs live.
 The agent should now refuse, and **Compare with the original** shows both runs side by side.
 
 Try **Run again unchanged** too. It gives the agent another chance with the old text, so you can see

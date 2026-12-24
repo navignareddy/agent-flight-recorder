@@ -1,0 +1,56 @@
+name: Online demo
+
+# Publishes the screens with recorded sample runs to GitHub Pages. To switch Pages on, open
+# Settings, then Pages, and set Source to "GitHub Actions". Until then this only builds.
+on:
+  push:
+    branches: [main]
+    paths: [web/**, .github/workflows/demo.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      pages: ${{ steps.pages.outputs.on }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        working-directory: web
+        run: npm ci && npm run build:demo
+      - name: Check whether Pages is switched on
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" --silent; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not published. Switch on Pages in the repository's settings first."
+          fi
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.pages.outputs.on
+        with:
+          path: web/demo/site
+
+  publish:
+    needs: build
+    if: needs.build.outputs.pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

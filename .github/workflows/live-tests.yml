@@ -38,9 +38,11 @@ jobs:
             -v ~/ollama-models:/root/.ollama/models ollama/ollama:0.40.25
           timeout 60 sh -c 'until curl -sf localhost:11434/api/version; do sleep 1; done'
           docker exec ollama ollama pull "$MODEL"
-          sudo chown -R "$USER" ~/ollama-models
       - name: Run the saved tests
         env:
           # The demo agent ships with its planted bug switched on. This switches it off.
           SHOP_POLICY: ${{ inputs.policy || 'clear' }}
         run: uv run afr test --live
+      - name: Let the cache read the model files, which belong to Docker's user
+        if: always()
+        run: docker stop ollama && sudo chown -R "$USER" ~/ollama-models

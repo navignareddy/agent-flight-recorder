@@ -66,7 +66,7 @@ def open_sample(page):
 def test_the_sample_opens_at_the_problem(page):
     open_sample(page)
     expect(page.get_by_text("Failed check: “decision” should be no_refund")).to_be_visible()
-    expect(page.get_by_role("main")).to_contain_text("I will proceed to issue a refund")
+    expect(page.get_by_role("main")).to_contain_text("pleased to issue a refund")
 
 
 def test_stepping_with_mouse_and_keyboard(page):
@@ -240,7 +240,7 @@ def test_guided_tour_visits_every_stop(page):
     expect(tour).to_contain_text("1 of 8")
     expect(main).to_contain_text("Failed check")
     # What the tour says about each recorded step has to be true of the sample.
-    for text in ["73", "valued customers", "you are within the 30-day window"]:
+    for text in ["73", "valued customers", "Given that you have been a valued customer"]:
         tour.get_by_role("button", name="Next").click()
         expect(main).to_contain_text(text)
     for button in ["Replay", "Edit and fork from here", "Find the cause", "Save as test"]:

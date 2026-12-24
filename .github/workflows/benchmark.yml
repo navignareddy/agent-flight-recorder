@@ -45,10 +45,13 @@ jobs:
             -v ~/ollama-models:/root/.ollama/models ollama/ollama:0.40.25
           timeout 60 sh -c 'until curl -sf localhost:11434/api/version; do sleep 1; done'
           docker exec ollama ollama pull "$MODEL"
-          sudo chown -R "$USER" ~/ollama-models
       - name: Plant the bug and search for it
+        shell: bash  # stops at a failure inside a pipe, which the default shell does not
         env:
           BUG: ${{ matrix.bug }}
         run: |
           uv run python scripts/benchmark.py "$BUG" | tee result.txt
           { echo '```'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Let the cache read the model files, which belong to Docker's user
+        if: always()
+        run: docker stop ollama && sudo chown -R "$USER" ~/ollama-models

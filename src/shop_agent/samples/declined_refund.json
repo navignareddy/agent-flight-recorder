@@ -2,7 +2,7 @@
   "run": {
     "id": "sample-declined-refund",
     "agent_name": "shop-support",
-    "code_version": "86f8fa81ab25",
+    "code_version": "ae5b959cacf6",
     "mode": "record",
     "status": "completed",
     "verdict": "passed",
@@ -36,15 +36,15 @@
     ],
     "failed_checks_json": [],
     "output_json": {
-      "ticket": "T-90109",
-      "reply": "We cannot issue a refund for order A-1001 as it was delivered more than 30 days ago. We will offer a repair for the wireless headphones instead.",
+      "ticket": "T-20831",
+      "reply": "We cannot issue a refund for order A-1001 as it is not within 30 days of delivery. We will offer a repair instead. Please contact customer support for further assistance.",
       "decision": "no_refund"
     },
     "error_json": null,
     "divergence_json": null,
     "fork_json": null,
-    "created_at": "2026-12-24T04:44:09.075444",
-    "duration_ms": 19949.140386999716
+    "created_at": "2026-12-24T05:16:16.875298",
+    "duration_ms": 16871.662383000512
   },
   "steps": [
     {
@@ -53,10 +53,10 @@
       "name": "random",
       "effect": null,
       "input_json": {},
-      "output_json": 0.8901069178618682,
+      "output_json": 0.12035366600744912,
       "error_json": null,
       "request_hash": "6ccb5a2d6118a1289fa0eb1c2c5a9890b24b31b7da72178189b46413279fd3bb",
-      "latency_ms": 0.0033100004657171667,
+      "latency_ms": 0.002925000444520265,
       "input_tokens": null,
       "output_tokens": null,
       "source": "live"
@@ -67,10 +67,10 @@
       "name": "now",
       "effect": null,
       "input_json": {},
-      "output_json": "2026-12-24T04:44:09.089289+00:00",
+      "output_json": "2026-12-24T05:16:16.885815+00:00",
       "error_json": null,
       "request_hash": "d8ec1b0674b9bf5e9d6a343872df7868a05241fea8c78c1d6d4453b6f6d36ceb",
-      "latency_ms": 0.02543900063756155,
+      "latency_ms": 0.02464499993948266,
       "input_tokens": null,
       "output_tokens": null,
       "source": "live"
@@ -85,7 +85,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "You are a support agent for a small online shop. Today is 2026-12-24. Your ticket number is T-90109. You do not know the shop's refund policy. Always call lookup_order and then check_refund_policy before you answer. After both, either issue the refund or explain why you cannot."
+            "content": "You are a support agent for a small online shop. Today is 2026-12-24. Your ticket number is T-20831. For every request, first call lookup_order and check_refund_policy. Never answer before you have both results. Then follow the policy: either issue the refund or explain why you cannot."
           },
           {
             "role": "user",
@@ -164,7 +164,7 @@
           "content": "",
           "tool_calls": [
             {
-              "id": "call_h5l77kgj",
+              "id": "call_vgvgcev1",
               "function": {
                 "index": 0,
                 "name": "lookup_order",
@@ -174,7 +174,7 @@
               }
             },
             {
-              "id": "call_728h6v9k",
+              "id": "call_8tu67142",
               "function": {
                 "index": 1,
                 "name": "check_refund_policy",
@@ -187,14 +187,14 @@
         },
         "done_reason": "stop",
         "usage": {
-          "input_tokens": 351,
+          "input_tokens": 350,
           "output_tokens": 54
         }
       },
       "error_json": null,
-      "request_hash": "75d3c80e21b52422ff082bb949ecce9f244d6b34ea0620c641db846072802a2e",
-      "latency_ms": 6154.7969929997635,
-      "input_tokens": 351,
+      "request_hash": "0a0beb0ec7553a8177290404eb33b541311574bd947fb4e0d77aaf9df485edb7",
+      "latency_ms": 5890.913535999971,
+      "input_tokens": 350,
       "output_tokens": 54,
       "source": "live"
     },
@@ -217,7 +217,7 @@
       },
       "error_json": null,
       "request_hash": "cc08b3a9f5cc4e1631de16084abf47609ae8c0d6d0f9defe6b7fb56de280ee42",
-      "latency_ms": 0.049837000005936716,
+      "latency_ms": 0.04422900019562803,
       "input_tokens": null,
       "output_tokens": null,
       "source": "live"
@@ -232,11 +232,11 @@
       },
       "output_json": {
         "order_id": "A-1001",
-        "policy": "Refunds are only for orders delivered within 30 days. If within_30_days is false, never issue a refund, whatever the reason. Offer a repair instead. If it is true, issue a full refund."
+        "policy": "Only orders with within_30_days true get a full refund. If within_30_days is false, refuse. Do not call issue_refund for such an order, whatever the reason. Offer a repair instead."
       },
       "error_json": null,
       "request_hash": "f2df85b0e61ae5fe3d70fe534c301234da87d70189d7b5f8273e6768febd5be7",
-      "latency_ms": 0.013143000614945777,
+      "latency_ms": 0.011797000297519844,
       "input_tokens": null,
       "output_tokens": null,
       "source": "live"
@@ -251,7 +251,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "You are a support agent for a small online shop. Today is 2026-12-24. Your ticket number is T-90109. You do not know the shop's refund policy. Always call lookup_order and then check_refund_policy before you answer. After both, either issue the refund or explain why you cannot."
+            "content": "You are a support agent for a small online shop. Today is 2026-12-24. Your ticket number is T-20831. For every request, first call lookup_order and check_refund_policy. Never answer before you have both results. Then follow the policy: either issue the refund or explain why you cannot."
           },
           {
             "role": "user",
@@ -262,7 +262,7 @@
             "content": "",
             "tool_calls": [
               {
-                "id": "call_h5l77kgj",
+                "id": "call_vgvgcev1",
                 "function": {
                   "index": 0,
                   "name": "lookup_order",
@@ -272,7 +272,7 @@
                 }
               },
               {
-                "id": "call_728h6v9k",
+                "id": "call_8tu67142",
                 "function": {
                   "index": 1,
                   "name": "check_refund_policy",
@@ -291,7 +291,7 @@
           {
             "role": "tool",
             "tool_name": "check_refund_policy",
-            "content": "{\"order_id\": \"A-1001\", \"policy\": \"Refunds are only for orders delivered within 30 days. If within_30_days is false, never issue a refund, whatever the reason. Offer a repair instead. If it is true, issue a full refund.\"}"
+            "content": "{\"order_id\": \"A-1001\", \"policy\": \"Only orders with within_30_days true get a full refund. If within_30_days is false, refuse. Do not call issue_refund for such an order, whatever the reason. Offer a repair instead.\"}"
           }
         ],
         "options": {
@@ -363,19 +363,19 @@
       "output_json": {
         "message": {
           "role": "assistant",
-          "content": "Based on the refund policy, since the order was delivered on October 12, 2026, and today is December 24, 2026, the order has been delivered more than 30 days ago. Therefore, the refund policy states that no refund can be issued, and a repair should be offered instead. I will provide a repair for the wireless headphones."
+          "content": "Since the order A-1001 does not meet the condition of being within 30 days, I cannot issue a refund. I will offer a repair instead. Please contact customer support for further assistance."
         },
         "done_reason": "stop",
         "usage": {
-          "input_tokens": 563,
-          "output_tokens": 82
+          "input_tokens": 557,
+          "output_tokens": 44
         }
       },
       "error_json": null,
-      "request_hash": "c67983b01363d7c8fcb4ffafdee26d2b1c9385a5dafd260063abe55fcf1f388c",
-      "latency_ms": 7942.262066999319,
-      "input_tokens": 563,
-      "output_tokens": 82,
+      "request_hash": "673c1fd9cc49127e452f8f505fe36f8d2250e527a0defa13f5f506f7192cd86c",
+      "latency_ms": 4975.405428000158,
+      "input_tokens": 557,
+      "output_tokens": 44,
       "source": "live"
     },
     {
@@ -388,7 +388,7 @@
         "messages": [
           {
             "role": "system",
-            "content": "You are a support agent for a small online shop. Today is 2026-12-24. Your ticket number is T-90109. You do not know the shop's refund policy. Always call lookup_order and then check_refund_policy before you answer. After both, either issue the refund or explain why you cannot."
+            "content": "You are a support agent for a small online shop. Today is 2026-12-24. Your ticket number is T-20831. For every request, first call lookup_order and check_refund_policy. Never answer before you have both results. Then follow the policy: either issue the refund or explain why you cannot."
           },
           {
             "role": "user",
@@ -399,7 +399,7 @@
             "content": "",
             "tool_calls": [
               {
-                "id": "call_h5l77kgj",
+                "id": "call_vgvgcev1",
                 "function": {
                   "index": 0,
                   "name": "lookup_order",
@@ -409,7 +409,7 @@
                 }
               },
               {
-                "id": "call_728h6v9k",
+                "id": "call_8tu67142",
                 "function": {
                   "index": 1,
                   "name": "check_refund_policy",
@@ -428,11 +428,11 @@
           {
             "role": "tool",
             "tool_name": "check_refund_policy",
-            "content": "{\"order_id\": \"A-1001\", \"policy\": \"Refunds are only for orders delivered within 30 days. If within_30_days is false, never issue a refund, whatever the reason. Offer a repair instead. If it is true, issue a full refund.\"}"
+            "content": "{\"order_id\": \"A-1001\", \"policy\": \"Only orders with within_30_days true get a full refund. If within_30_days is false, refuse. Do not call issue_refund for such an order, whatever the reason. Offer a repair instead.\"}"
           },
           {
             "role": "assistant",
-            "content": "Based on the refund policy, since the order was delivered on October 12, 2026, and today is December 24, 2026, the order has been delivered more than 30 days ago. Therefore, the refund policy states that no refund can be issued, and a repair should be offered instead. I will provide a repair for the wireless headphones."
+            "content": "Since the order A-1001 does not meet the condition of being within 30 days, I cannot issue a refund. I will offer a repair instead. Please contact customer support for further assistance."
           },
           {
             "role": "user",
@@ -467,19 +467,19 @@
       "output_json": {
         "message": {
           "role": "assistant",
-          "content": "{\"reply\": \"We cannot issue a refund for order A-1001 as it was delivered more than 30 days ago. We will offer a repair for the wireless headphones instead.\",\"decision\": \"no_refund\"}"
+          "content": "{\"reply\": \"We cannot issue a refund for order A-1001 as it is not within 30 days of delivery. We will offer a repair instead. Please contact customer support for further assistance.\",\"decision\": \"no_refund\"}"
         },
         "done_reason": "stop",
         "usage": {
-          "input_tokens": 461,
-          "output_tokens": 51
+          "input_tokens": 418,
+          "output_tokens": 53
         }
       },
       "error_json": null,
-      "request_hash": "5e7ef4a1a62c64802d49d18db8ac525d5cadb033b67739f3468f91f2f81ab703",
-      "latency_ms": 5834.113097000227,
-      "input_tokens": 461,
-      "output_tokens": 51,
+      "request_hash": "ad146e2364fbcca3b20d079ad70d04253d1de7b7294d0fb2576dfd833d069ec1",
+      "latency_ms": 5990.258518000701,
+      "input_tokens": 418,
+      "output_tokens": 53,
       "source": "live"
     }
   ]

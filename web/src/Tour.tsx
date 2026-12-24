@@ -35,7 +35,7 @@ const STOPS: Stop[] = [
   {
     step: 6,
     title: "Where it went wrong",
-    text: "With that policy in hand, the model talked itself into a refund. It even says 73 days is within the 30-day window.",
+    text: "The model saw that the 30 days had passed. Then it decided this must be a valued customer, and promised the refund.",
   },
   {
     step: 6,
