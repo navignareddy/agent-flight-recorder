@@ -22,6 +22,7 @@ export function SaveTestButton({ run }: { run: Run }) {
   return (
     <>
       <Button
+        data-tour="save-test"
         onClick={() => dialog.current?.showModal()}
         disabled={!usable}
         title={usable ? undefined : "Only a finished run with checks can be a test"}

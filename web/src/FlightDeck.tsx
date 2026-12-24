@@ -77,7 +77,7 @@ function DeckHeader({ run }: { run: Run }) {
         {replay.error && <span role="alert" className="text-fail">{replay.error.message}</span>}
         <RootCauseButton run={run} />
         <SaveTestButton run={run} />
-        <Button primary onClick={() => replay.mutate()} disabled={replay.isPending || run.status === "running"}>
+        <Button primary data-tour="replay" onClick={() => replay.mutate()} disabled={replay.isPending || run.status === "running"}>
           <Repeat aria-hidden size={16} /> Replay
         </Button>
       </div>

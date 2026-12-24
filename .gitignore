@@ -6,3 +6,4 @@ __pycache__/
 .afr/
 *.db
 node_modules/
+web/demo/site/

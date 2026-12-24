@@ -14,6 +14,7 @@ import { FlightDeck } from "./FlightDeck";
 import { RootCausePage } from "./RootCausePage";
 import { RunsPage } from "./RunsPage";
 import { TestsPage } from "./TestsPage";
+import { TourProvider } from "./Tour";
 import { Notice } from "./ui";
 
 // Requests go to a server on the same machine, so there is no need to wait and retry.
@@ -24,14 +25,16 @@ const queries = new QueryClient({
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={queries}>
     <HashRouter>
-      <Routes>
-        <Route path="/" element={<RunsPage />} />
-        <Route path="/runs/:id" element={<FlightDeck />} />
-        <Route path="/runs/:id/compare" element={<ComparePage />} />
-        <Route path="/searches/:id" element={<RootCausePage />} />
-        <Route path="/tests" element={<TestsPage />} />
-        <Route path="*" element={<Notice title="There is no page here." />} />
-      </Routes>
+      <TourProvider>
+        <Routes>
+          <Route path="/" element={<RunsPage />} />
+          <Route path="/runs/:id" element={<FlightDeck />} />
+          <Route path="/runs/:id/compare" element={<ComparePage />} />
+          <Route path="/searches/:id" element={<RootCausePage />} />
+          <Route path="/tests" element={<TestsPage />} />
+          <Route path="*" element={<Notice title="There is no page here." />} />
+        </Routes>
+      </TourProvider>
     </HashRouter>
   </QueryClientProvider>,
 );

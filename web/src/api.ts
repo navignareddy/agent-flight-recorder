@@ -57,7 +57,11 @@ export type Run = RunSummary & {
   steps: Step[];
 };
 
+/** The online demo is built with `vite build --mode demo` and has no server. */
+export const IS_DEMO = import.meta.env.MODE === "demo";
+
 async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  if (IS_DEMO) return (await import("./demo")).answerFromRecording<T>(path, method);
   let response: Response;
   try {
     response = await fetch(`api${path}`, {

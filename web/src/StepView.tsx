@@ -42,7 +42,7 @@ export function StepView({ run, entry, position }: { run: Run; entry: Entry; pos
         <EntryBody run={run} entry={entry} position={position} raw={raw} />
       )}
       {forkable && !editing && (
-        <Button onClick={() => setEditing(true)}>
+        <Button data-tour="fork" onClick={() => setEditing(true)}>
           <GitBranch aria-hidden size={16} /> Edit and fork from here
         </Button>
       )}

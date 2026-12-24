@@ -3,7 +3,8 @@ import { Crosshair, FlaskConical, GitBranch, Repeat, Search } from "lucide-react
 import { useState } from "react";
 import { Link } from "react-router";
 
-import { listRuns, type RunSummary } from "./api";
+import { IS_DEMO, listRuns, type RunSummary } from "./api";
+import { TourButton } from "./Tour";
 import { formatDuration, formatTime, outcomeOf, OutcomeBadge, PageHeader, requestText, SampleButton } from "./ui";
 
 const FILTERS = {
@@ -34,7 +35,15 @@ export function RunsPage() {
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-8">
-      <PageHeader>{runs.data && runs.data.length > 0 && <SampleButton />}</PageHeader>
+      <PageHeader>
+        {runs.data && runs.data.length > 0 && (
+          <div className="flex gap-3">
+            <TourButton />
+            {!IS_DEMO && <SampleButton />}
+          </div>
+        )}
+      </PageHeader>
+      {IS_DEMO && <DemoNote />}
 
       {runs.error && (
         <p role="alert" className="mt-6 rounded border border-fail/50 px-4 py-3 text-fail">
@@ -80,6 +89,22 @@ export function RunsPage() {
         </>
       )}
     </main>
+  );
+}
+
+function DemoNote() {
+  return (
+    <p className="mt-6 max-w-3xl text-dim">
+      This online demo shows recorded runs of a shop's support agent. The runs came from a real AI model,
+      but nothing runs here.{" "}
+      <a
+        href="https://github.com/navignareddy/agent-flight-recorder#readme"
+        className="text-beam underline underline-offset-4"
+      >
+        Install it on your own computer
+      </a>{" "}
+      to fork runs and record your own.
+    </p>
   );
 }
 
@@ -161,8 +186,9 @@ function NoRunsYet() {
         The sample is a real run of a shop's support agent. The order was past the 30-day limit, but the
         agent promised a refund anyway. Open it and step through what happened.
       </p>
-      <div className="mt-6">
-        <SampleButton primary />
+      <div className="mt-6 flex gap-3">
+        <TourButton primary />
+        <SampleButton />
       </div>
       <p className="mt-10 text-dim">To record runs of your own, use this in Terminal. They appear here.</p>
       <code className="mt-2 block rounded border border-seam bg-panel px-4 py-3 font-mono text-sm">

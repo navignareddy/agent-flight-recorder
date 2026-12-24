@@ -231,3 +231,20 @@ def test_find_the_cause(page, ollama):
     expect(main.get_by_role("cell", name="10 of 10 (72–100%)")).to_be_visible()
     page.get_by_role("link", name="Open step 5").click()
     expect(page.get_by_role("link", name="Cause: step 5")).to_be_visible()
+
+
+def test_guided_tour_visits_every_stop(page):
+    page.get_by_role("button", name="Take the 60-second tour").click()
+    tour = page.get_by_role("region", name="Guided tour")
+    main = page.get_by_role("main")
+    expect(tour).to_contain_text("1 of 8")
+    expect(main).to_contain_text("Failed check")
+    # What the tour says about each recorded step has to be true of the sample.
+    for text in ["73", "valued customers", "you are within the 30-day window"]:
+        tour.get_by_role("button", name="Next").click()
+        expect(main).to_contain_text(text)
+    for button in ["Replay", "Edit and fork from here", "Find the cause", "Save as test"]:
+        tour.get_by_role("button", name="Next").click()
+        expect(page.get_by_role("button", name=button)).to_have_css("outline-width", "3px")
+    tour.get_by_role("button", name="Done").click()
+    expect(tour).to_have_count(0)

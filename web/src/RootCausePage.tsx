@@ -24,7 +24,7 @@ export function RootCauseButton({ run }: { run: Run }) {
           {latest.cause_step ? `Cause: step ${latest.cause_step}` : "Last search"}
         </Link>
       ) : null}
-      <Button onClick={() => start.mutate()} disabled={start.isPending}>
+      <Button data-tour="cause" onClick={() => start.mutate()} disabled={start.isPending}>
         <Crosshair aria-hidden size={16} /> Find the cause
       </Button>
     </>

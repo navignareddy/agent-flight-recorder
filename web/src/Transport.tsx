@@ -1,5 +1,5 @@
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 
 import type { Run } from "./api";
 import { entryTitle } from "./FlightDeck";
@@ -34,7 +34,8 @@ export function Transport({ run, entries, position, onMove }: Props) {
     setPlaying(!playing);
   };
 
-  useEffect(() => {
+  // A layout effect, so that a key pressed right after a step appears moves on from that step.
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement;
