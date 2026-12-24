@@ -158,6 +158,7 @@ A phase is done when its tests pass in GitHub Actions and [PHASES.md](https://gi
 | Replay match rate | 20 of 20 real model runs; 100 of 100 repeats of one run |
 | Recording overhead per step | About 2 to 5 ms (Linux cloud machine, 4 cores) |
 | Replay time compared with live run | 0.9 ms against 19.5 s (medians of 20 real runs, model on CPU) |
+| Correct forks of the sample failure | 10 of 10 with the policy step fixed, 0 of 10 with no change |
 | Planted bugs located by root-cause search | _measure, e.g. x of 10_ |
 
 ## 10. Hosting for free

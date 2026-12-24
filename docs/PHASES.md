@@ -1,5 +1,43 @@
 # Phase reports
 
+## Phase 3: fork and compare
+
+Finished 24 December 2026.
+
+**Passed**
+
+- 124 automated tests, up from 86. [GitHub
+  Actions](https://github.com/navignareddy/agent-flight-recorder/actions) runs them on every push.
+- Fixing the policy step repairs the sample failure. With the real model (`qwen3:1.7b`), forking the
+  sample at step 6 gave:
+
+  | Fork | Correct runs |
+  |---|---|
+  | Policy text made clear | 10 of 10 |
+  | Nothing changed (the control) | 0 of 10 |
+
+- Tools that change the outside world never ran in a fork. The tests fork from every step, including
+  the refund step itself. The model was scripted there, because the real one never called the refund
+  tool.
+- Forks can be replayed exactly (28 of 28 real recordings and forks matched) and forked again.
+- A database from phase 1 or 2 is upgraded without losing runs.
+
+**Problems found and fixed**
+
+- The first planted bug was too weak. Forks of the old sample came out right 10 of 10 times with the
+  fix and 10 of 10 without it, so the fix proved nothing. The policy text now invites late refunds more
+  openly, and 7 of 8 new recordings fail. The phase 1 numbers below are for the old text.
+- An email address typed into an edit was saved as written. It is now replaced like everywhere else.
+- If Ollama is closed or the model is missing, the message now says what to do.
+
+**Not checked**
+
+- Safari, Firefox, and anything on a Mac.
+- Any model other than `qwen3:1.7b`, and any agent other than the demo and small test agents.
+- Tools with wrong tags. A tool that changes something but is tagged `read` does run in a fork.
+
+**Try it:** follow [Fix the bad step](../README.md#fix-the-bad-step-and-see-what-happens).
+
 ## Phase 2: web screens
 
 Finished 24 December 2026.
