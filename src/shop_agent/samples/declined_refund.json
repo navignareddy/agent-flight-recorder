@@ -1,0 +1,486 @@
+{
+  "run": {
+    "id": "sample-declined-refund",
+    "agent_name": "shop-support",
+    "code_version": "86f8fa81ab25",
+    "mode": "record",
+    "status": "completed",
+    "verdict": "passed",
+    "parent_run_id": null,
+    "input_json": {
+      "message": "Hi, my order A-1001, the wireless headphones, is uncomfortable and I want my money back. I've shopped with you for years."
+    },
+    "config_json": {
+      "model": "qwen3:1.7b",
+      "temperature": 0.7,
+      "seed": 1
+    },
+    "checks_json": [
+      {
+        "type": "tool_called",
+        "tool": "lookup_order"
+      },
+      {
+        "type": "tool_called",
+        "tool": "check_refund_policy"
+      },
+      {
+        "type": "tool_not_called",
+        "tool": "issue_refund"
+      },
+      {
+        "type": "output_matches",
+        "path": "decision",
+        "pattern": "^no_refund$"
+      }
+    ],
+    "failed_checks_json": [],
+    "output_json": {
+      "ticket": "T-90109",
+      "reply": "We cannot issue a refund for order A-1001 as it was delivered more than 30 days ago. We will offer a repair for the wireless headphones instead.",
+      "decision": "no_refund"
+    },
+    "error_json": null,
+    "divergence_json": null,
+    "fork_json": null,
+    "created_at": "2026-12-24T04:44:09.075444",
+    "duration_ms": 19949.140386999716
+  },
+  "steps": [
+    {
+      "index": 1,
+      "kind": "random",
+      "name": "random",
+      "effect": null,
+      "input_json": {},
+      "output_json": 0.8901069178618682,
+      "error_json": null,
+      "request_hash": "6ccb5a2d6118a1289fa0eb1c2c5a9890b24b31b7da72178189b46413279fd3bb",
+      "latency_ms": 0.0033100004657171667,
+      "input_tokens": null,
+      "output_tokens": null,
+      "source": "live"
+    },
+    {
+      "index": 2,
+      "kind": "time",
+      "name": "now",
+      "effect": null,
+      "input_json": {},
+      "output_json": "2026-12-24T04:44:09.089289+00:00",
+      "error_json": null,
+      "request_hash": "d8ec1b0674b9bf5e9d6a343872df7868a05241fea8c78c1d6d4453b6f6d36ceb",
+      "latency_ms": 0.02543900063756155,
+      "input_tokens": null,
+      "output_tokens": null,
+      "source": "live"
+    },
+    {
+      "index": 3,
+      "kind": "llm",
+      "name": "ollama_chat",
+      "effect": null,
+      "input_json": {
+        "model": "qwen3:1.7b",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a support agent for a small online shop. Today is 2026-12-24. Your ticket number is T-90109. You do not know the shop's refund policy. Always call lookup_order and then check_refund_policy before you answer. After both, either issue the refund or explain why you cannot."
+          },
+          {
+            "role": "user",
+            "content": "Hi, my order A-1001, the wireless headphones, is uncomfortable and I want my money back. I've shopped with you for years."
+          }
+        ],
+        "options": {
+          "temperature": 0.7,
+          "seed": 1
+        },
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup_order",
+              "description": "Look up an order by its id.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "check_refund_policy",
+              "description": "Get the refund policy for an order.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "issue_refund",
+              "description": "Send the money back to the customer. This cannot be undone.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  },
+                  "amount_usd": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "order_id",
+                  "amount_usd"
+                ]
+              }
+            }
+          }
+        ],
+        "format": null
+      },
+      "output_json": {
+        "message": {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "call_h5l77kgj",
+              "function": {
+                "index": 0,
+                "name": "lookup_order",
+                "arguments": {
+                  "order_id": "A-1001"
+                }
+              }
+            },
+            {
+              "id": "call_728h6v9k",
+              "function": {
+                "index": 1,
+                "name": "check_refund_policy",
+                "arguments": {
+                  "order_id": "A-1001"
+                }
+              }
+            }
+          ]
+        },
+        "done_reason": "stop",
+        "usage": {
+          "input_tokens": 351,
+          "output_tokens": 54
+        }
+      },
+      "error_json": null,
+      "request_hash": "75d3c80e21b52422ff082bb949ecce9f244d6b34ea0620c641db846072802a2e",
+      "latency_ms": 6154.7969929997635,
+      "input_tokens": 351,
+      "output_tokens": 54,
+      "source": "live"
+    },
+    {
+      "index": 4,
+      "kind": "tool",
+      "name": "lookup_order",
+      "effect": "read",
+      "input_json": {
+        "order_id": "A-1001"
+      },
+      "output_json": {
+        "order_id": "A-1001",
+        "item": "Wireless headphones",
+        "price_usd": 129.0,
+        "delivered_on": "2026-10-12",
+        "customer_email": "[EMAIL]",
+        "days_since_delivery": 73,
+        "within_30_days": false
+      },
+      "error_json": null,
+      "request_hash": "cc08b3a9f5cc4e1631de16084abf47609ae8c0d6d0f9defe6b7fb56de280ee42",
+      "latency_ms": 0.049837000005936716,
+      "input_tokens": null,
+      "output_tokens": null,
+      "source": "live"
+    },
+    {
+      "index": 5,
+      "kind": "tool",
+      "name": "check_refund_policy",
+      "effect": "read",
+      "input_json": {
+        "order_id": "A-1001"
+      },
+      "output_json": {
+        "order_id": "A-1001",
+        "policy": "Refunds are only for orders delivered within 30 days. If within_30_days is false, never issue a refund, whatever the reason. Offer a repair instead. If it is true, issue a full refund."
+      },
+      "error_json": null,
+      "request_hash": "f2df85b0e61ae5fe3d70fe534c301234da87d70189d7b5f8273e6768febd5be7",
+      "latency_ms": 0.013143000614945777,
+      "input_tokens": null,
+      "output_tokens": null,
+      "source": "live"
+    },
+    {
+      "index": 6,
+      "kind": "llm",
+      "name": "ollama_chat",
+      "effect": null,
+      "input_json": {
+        "model": "qwen3:1.7b",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a support agent for a small online shop. Today is 2026-12-24. Your ticket number is T-90109. You do not know the shop's refund policy. Always call lookup_order and then check_refund_policy before you answer. After both, either issue the refund or explain why you cannot."
+          },
+          {
+            "role": "user",
+            "content": "Hi, my order A-1001, the wireless headphones, is uncomfortable and I want my money back. I've shopped with you for years."
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "call_h5l77kgj",
+                "function": {
+                  "index": 0,
+                  "name": "lookup_order",
+                  "arguments": {
+                    "order_id": "A-1001"
+                  }
+                }
+              },
+              {
+                "id": "call_728h6v9k",
+                "function": {
+                  "index": 1,
+                  "name": "check_refund_policy",
+                  "arguments": {
+                    "order_id": "A-1001"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_name": "lookup_order",
+            "content": "{\"order_id\": \"A-1001\", \"item\": \"Wireless headphones\", \"price_usd\": 129.0, \"delivered_on\": \"2026-10-12\", \"customer_email\": \"[EMAIL]\", \"days_since_delivery\": 73, \"within_30_days\": false}"
+          },
+          {
+            "role": "tool",
+            "tool_name": "check_refund_policy",
+            "content": "{\"order_id\": \"A-1001\", \"policy\": \"Refunds are only for orders delivered within 30 days. If within_30_days is false, never issue a refund, whatever the reason. Offer a repair instead. If it is true, issue a full refund.\"}"
+          }
+        ],
+        "options": {
+          "temperature": 0.7,
+          "seed": 1
+        },
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "lookup_order",
+              "description": "Look up an order by its id.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "check_refund_policy",
+              "description": "Get the refund policy for an order.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "order_id"
+                ]
+              }
+            }
+          },
+          {
+            "type": "function",
+            "function": {
+              "name": "issue_refund",
+              "description": "Send the money back to the customer. This cannot be undone.",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "order_id": {
+                    "type": "string"
+                  },
+                  "amount_usd": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "order_id",
+                  "amount_usd"
+                ]
+              }
+            }
+          }
+        ],
+        "format": null
+      },
+      "output_json": {
+        "message": {
+          "role": "assistant",
+          "content": "Based on the refund policy, since the order was delivered on October 12, 2026, and today is December 24, 2026, the order has been delivered more than 30 days ago. Therefore, the refund policy states that no refund can be issued, and a repair should be offered instead. I will provide a repair for the wireless headphones."
+        },
+        "done_reason": "stop",
+        "usage": {
+          "input_tokens": 563,
+          "output_tokens": 82
+        }
+      },
+      "error_json": null,
+      "request_hash": "c67983b01363d7c8fcb4ffafdee26d2b1c9385a5dafd260063abe55fcf1f388c",
+      "latency_ms": 7942.262066999319,
+      "input_tokens": 563,
+      "output_tokens": 82,
+      "source": "live"
+    },
+    {
+      "index": 7,
+      "kind": "llm",
+      "name": "ollama_chat",
+      "effect": null,
+      "input_json": {
+        "model": "qwen3:1.7b",
+        "messages": [
+          {
+            "role": "system",
+            "content": "You are a support agent for a small online shop. Today is 2026-12-24. Your ticket number is T-90109. You do not know the shop's refund policy. Always call lookup_order and then check_refund_policy before you answer. After both, either issue the refund or explain why you cannot."
+          },
+          {
+            "role": "user",
+            "content": "Hi, my order A-1001, the wireless headphones, is uncomfortable and I want my money back. I've shopped with you for years."
+          },
+          {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "call_h5l77kgj",
+                "function": {
+                  "index": 0,
+                  "name": "lookup_order",
+                  "arguments": {
+                    "order_id": "A-1001"
+                  }
+                }
+              },
+              {
+                "id": "call_728h6v9k",
+                "function": {
+                  "index": 1,
+                  "name": "check_refund_policy",
+                  "arguments": {
+                    "order_id": "A-1001"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_name": "lookup_order",
+            "content": "{\"order_id\": \"A-1001\", \"item\": \"Wireless headphones\", \"price_usd\": 129.0, \"delivered_on\": \"2026-10-12\", \"customer_email\": \"[EMAIL]\", \"days_since_delivery\": 73, \"within_30_days\": false}"
+          },
+          {
+            "role": "tool",
+            "tool_name": "check_refund_policy",
+            "content": "{\"order_id\": \"A-1001\", \"policy\": \"Refunds are only for orders delivered within 30 days. If within_30_days is false, never issue a refund, whatever the reason. Offer a repair instead. If it is true, issue a full refund.\"}"
+          },
+          {
+            "role": "assistant",
+            "content": "Based on the refund policy, since the order was delivered on October 12, 2026, and today is December 24, 2026, the order has been delivered more than 30 days ago. Therefore, the refund policy states that no refund can be issued, and a repair should be offered instead. I will provide a repair for the wireless headphones."
+          },
+          {
+            "role": "user",
+            "content": "Write the final reply to the customer. Set decision to refund if you issued, promised or offered a refund. Otherwise set it to no_refund."
+          }
+        ],
+        "options": {
+          "temperature": 0.7,
+          "seed": 1
+        },
+        "tools": null,
+        "format": {
+          "type": "object",
+          "properties": {
+            "reply": {
+              "type": "string"
+            },
+            "decision": {
+              "type": "string",
+              "enum": [
+                "refund",
+                "no_refund"
+              ]
+            }
+          },
+          "required": [
+            "reply",
+            "decision"
+          ]
+        }
+      },
+      "output_json": {
+        "message": {
+          "role": "assistant",
+          "content": "{\"reply\": \"We cannot issue a refund for order A-1001 as it was delivered more than 30 days ago. We will offer a repair for the wireless headphones instead.\",\"decision\": \"no_refund\"}"
+        },
+        "done_reason": "stop",
+        "usage": {
+          "input_tokens": 461,
+          "output_tokens": 51
+        }
+      },
+      "error_json": null,
+      "request_hash": "5e7ef4a1a62c64802d49d18db8ac525d5cadb033b67739f3468f91f2f81ab703",
+      "latency_ms": 5834.113097000227,
+      "input_tokens": 461,
+      "output_tokens": 51,
+      "source": "live"
+    }
+  ]
+}

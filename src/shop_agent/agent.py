@@ -11,8 +11,9 @@ MAX_MODEL_CALLS = 8
 
 SYSTEM_PROMPT = (
     "You are a support agent for a small online shop. Today is {today}. Your ticket number is "
-    "{ticket}. Before you decide on a refund, look up the order and check the refund policy. "
-    "Then either issue the refund or explain why you cannot."
+    "{ticket}. You do not know the shop's refund policy. Always call lookup_order and then "
+    "check_refund_policy before you answer. After both, either issue the refund or explain why "
+    "you cannot."
 )
 
 SAMPLE_INPUT = {

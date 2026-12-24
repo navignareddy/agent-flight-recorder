@@ -181,18 +181,28 @@ class PendingFork:
 
 
 def fork(
-    store: Store, run_id: str, step: int, edit: Edit | None = None, seed: int | None = None
+    store: Store,
+    run_id: str,
+    step: int,
+    edit: Edit | None = None,
+    seed: int | None = None,
+    mode: str = "fork",
 ) -> RunRow:
     """Rerun a recorded run from one step, optionally with that step changed.
 
     Earlier steps come from the recording. Later ones run live, except write tools, which are
     simulated. With no edit this is a control: the same run given another chance.
     """
-    return prepare_fork(store, run_id, step, edit, seed).finish()
+    return prepare_fork(store, run_id, step, edit, seed, mode).finish()
 
 
 def prepare_fork(
-    store: Store, run_id: str, step: int, edit: Edit | None = None, seed: int | None = None
+    store: Store,
+    run_id: str,
+    step: int,
+    edit: Edit | None = None,
+    seed: int | None = None,
+    mode: str = "fork",
 ) -> PendingFork:
     original = load_source(store, run_id)
     steps = recorded_steps(original)
@@ -202,7 +212,7 @@ def prepare_fork(
         # The agent gets the redacted edit too, so that replaying the fork matches.
         edit = Edit(edit.field, redact(to_json_value(edit.value, "The edit")))
         _check_edit(steps[step - 1], edit)
-    return _prepare(store, original, "fork", step, edit, seed)
+    return _prepare(store, original, mode, step, edit, seed)
 
 
 def rerun(store: Store, run_id: str) -> RunRow:
@@ -223,7 +233,7 @@ def _prepare(
 ) -> PendingFork:
     agent = AGENTS[original.agent_name]
     steps = recorded_steps(original)
-    seed = secrets.randbelow(2**31) if seed is None else seed
+    seed = secrets.randbits(31) if seed is None else seed
     fork = {"step": step, "edit": asdict(edit) if edit else None, "seed": seed}
     fork_id = store.create_run(
         agent_name=agent.name,

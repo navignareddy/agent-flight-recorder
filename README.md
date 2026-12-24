@@ -8,8 +8,8 @@ results, the time, random numbers). You can then run the agent again on those sa
 get the same run, without calling the model or any tool.
 
 **What works today:** recording, exact replay, pointing at the step where changed code stops
-matching the recording, forking a run at any step, and web screens for all of it. Saving a run as a
-test and root-cause search are next. See the
+matching the recording, forking a run at any step, saving a run as a test that GitHub checks, and web
+screens for all of it. Root-cause search is next. See the
 [plan](docs/PLAN.md) and the [phase reports](docs/PHASES.md).
 
 ## Try it on a Mac
@@ -27,7 +27,7 @@ uv run afr serve
 
 Your browser opens the Flight Recorder. Click **Load sample failure** to open a real run in which
 the agent promised a refund it should have refused. Use the arrow keys to move through the steps,
-or press space to play them. Step 6 is the vague policy text, and step 7 is where the model gives
+or press space to play them. Step 5 is the vague policy text, and step 6 is where the model gives
 in. Click **Replay** to run the agent again on the recorded answers.
 
 Press Ctrl+C in Terminal to stop.
@@ -41,9 +41,9 @@ account or key. Open it once after installing it, then:
 ollama pull qwen3:1.7b          # downloads about 1.4 GB, once
 ```
 
-In the sample failure, open step 6, `check_refund_policy`, and click **Edit and fork from here**.
-Replace the policy with something firm, such as "Refunds are accepted only within 30 days of delivery.
-There are no exceptions." Click **Fork from step 6**. Steps 1 to 5 are reused and the rest runs live.
+In the sample failure, open step 5, `check_refund_policy`, and click **Edit and fork from here**.
+Replace the policy with something firm, such as "If within_30_days is false, never issue a refund,
+whatever the reason. Offer a repair instead." Click **Fork from step 5**. Steps 1 to 4 are reused and the rest runs live.
 The agent should now refuse, and **Compare with the original** shows both runs side by side.
 
 Try **Run again unchanged** too. It gives the agent another chance with the old text, so you can see
@@ -73,7 +73,28 @@ the same run again. You should see `Diverged at step 3`, because step 3 is where
 first sent to the model. The web screens show the exact words that changed. Restart
 `uv run afr serve` after changing an agent, because it loads the code when it starts.
 
-Other commands: `uv run afr list`, `uv run afr show YOUR_RUN_ID` and `uv run afr fork YOUR_RUN_ID --step 6`.
+Other commands: `uv run afr list`, `uv run afr show YOUR_RUN_ID` and `uv run afr fork YOUR_RUN_ID --step 5`.
+
+### Save the bug as a test
+
+Open a failed run, click **Save as test** and give it a name such as `my-refund-test`. This writes a
+file in `flight_tests/`. Commit it, so that the test travels with your code. The **Tests** page has two
+ways to check it:
+
+- **Quick check** replays the recording. It takes milliseconds and needs no model. If you changed the
+  agent, it says **Needs re-recording** and names the step.
+- **Live check** runs the agent 10 times and passes if at least 8 runs do. Tools that change the outside
+  world are simulated.
+
+A test saved from a failed run starts as **Not proven yet**. Fix the agent, run the live check, then keep
+a passing run as the recording. To try that with the planted bug, stop the server and start it with the
+bug switched off: `SHOP_POLICY=clear uv run afr serve`.
+
+In Terminal, use `uv run afr test` and `uv run afr test --live`.
+
+**On GitHub:** the quick check runs on every push. The live check runs every night with a real model on
+GitHub's own machine, free for public repositories. To watch it catch the bug, open **Actions**, then
+**Live tests**, then **Run workflow**, and pick the `vague` policy.
 
 ## Use it in your own agent
 

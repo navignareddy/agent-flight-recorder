@@ -153,7 +153,7 @@ function History({ results }: { results: TestResult[] }) {
             <tr key={result.id} className="border-t border-seam/60 *:py-2 *:pr-6 *:align-top">
               <td className="whitespace-nowrap"><Outcome outcome={result.outcome} /></td>
               <td>{result.live ? "Live" : "Quick"}</td>
-              <td className="whitespace-nowrap tabular-nums">{result.live ? `${result.passes} of ${result.runs}` : "–"}</td>
+              <td className="whitespace-nowrap tabular-nums">{result.live ? `${result.passes} of ${result.outcome === "running" ? result.finished_runs : result.runs}` : "–"}</td>
               <td className="font-mono text-sm" title={result.commit_sha?.endsWith("+") ? "With uncommitted changes" : undefined}>
                 {result.commit_sha ?? "–"}
               </td>

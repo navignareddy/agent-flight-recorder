@@ -100,7 +100,7 @@ const Row = ({ children }: { children: ReactNode }) => <div className="grid grid
 
 const CARD = "min-w-0 rounded border border-seam bg-panel px-4 py-3 break-words whitespace-pre-wrap";
 
-function ChangeRow({ change }: { change: Change }) {
+export function ChangeRow({ change }: { change: Change }) {
   const parts = diffWordsWithSpace(asText(change.before), asText(change.after));
   const side = (hidden: "added" | "removed", mark: string) => (
     <div className={CARD}>

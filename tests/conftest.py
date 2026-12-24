@@ -67,6 +67,8 @@ def ollama(monkeypatch, tmp_path):
             if server.missing:
                 self.send_error(404)
                 return
+            if server.answer:
+                server.script = [server.answer(server.requests[-1])]
             if not server.script:
                 self.send_error(500)
                 return
@@ -82,7 +84,7 @@ def ollama(monkeypatch, tmp_path):
         def log_message(self, *args): ...
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
-    server.script, server.requests, server.missing = [], [], False
+    server.script, server.requests, server.missing, server.answer = [], [], False, None
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{server.server_port}")
     monkeypatch.setenv("SHOP_LEDGER", str(tmp_path / "ledger.jsonl"))

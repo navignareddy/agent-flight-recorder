@@ -15,6 +15,9 @@
   --color-pass: #62cf8d;
   --color-fail: #ff7a6b;
   --color-drift: #f0b64a;
+  /* Chart series. The control is a gray on purpose. */
+  --color-swapped: #4a9fe0;
+  --color-kept: #6d8496;
 }
 
 body {

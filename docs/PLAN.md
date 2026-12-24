@@ -18,7 +18,7 @@ Record, replay and fork tools for agents already exist as open source (for examp
 2. Fork it at each suspicious step and change that one thing.
 3. Rerun each fork several times, because model output varies.
 4. Rerun the unedited run the same number of times as a control.
-5. Report which change beats the control by the most, with its uncertainty, for example "editing step 6 moved passes from 1/10 to 9/10".
+5. Report which change beats the control by the most, with its uncertainty, for example "editing step 5 moved passes from 1/10 to 9/10".
 
 A second angle is **safe replay**: tools that change the world (refunds, emails) are never executed during a fork.
 

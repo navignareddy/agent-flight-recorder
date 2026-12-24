@@ -19,16 +19,18 @@ def test_sample_loads_once_and_still_replays_exactly(client):
     assert client.get("/api/runs").json() == []
     sample = client.post("/api/sample").json()["id"]
     assert client.post("/api/sample").json()["id"] == sample
-    [listed] = client.get("/api/runs").json()
-    assert (listed["verdict"], listed["step_count"]) == ("failed", 8)
-    assert listed["created_at"].endswith("+00:00")
+    listed = {run["verdict"]: run for run in client.get("/api/runs").json()}
+    assert listed.keys() == {"failed", "passed"}
+    assert (listed["failed"]["id"], listed["failed"]["step_count"]) == (sample, 7)
+    assert listed["failed"]["created_at"].endswith("+00:00")
+    good = client.post(f"/api/runs/{listed['passed']['id']}/replay").json()
+    assert (good["status"], good["verdict"]) == ("completed", "passed")
 
     replayed = client.post(f"/api/runs/{sample}/replay").json()
     assert (replayed["status"], replayed["verdict"]) == ("completed", "failed")
     assert replayed["output"]["decision"] == "refund"
-    assert len(replayed["steps"]) == 8
-    counts = {run["mode"]: run["step_count"] for run in client.get("/api/runs").json()}
-    assert counts == {"record": 8, "replay": 8}
+    assert len(replayed["steps"]) == 7
+    assert {run["step_count"] for run in client.get("/api/runs").json()} == {7}
 
 
 def test_a_changed_agent_is_reported(client, monkeypatch):
@@ -80,7 +82,7 @@ def test_forking_over_http(client, store, ollama):
         {"role": "assistant", "content": '{"reply": "Sorry", "decision": "no_refund"}'},
     ]
     edit = {"field": "output", "value": {"order_id": "A-1001", "policy": "No refunds."}}
-    started = client.post(f"/api/runs/{sample}/fork", json={"step": 6, "edit": edit})
+    started = client.post(f"/api/runs/{sample}/fork", json={"step": 5, "edit": edit})
     assert started.status_code == 202
     fork_id = started.json()["id"]
     deadline = time.monotonic() + 10
@@ -88,7 +90,7 @@ def test_forking_over_http(client, store, ollama):
         assert time.monotonic() < deadline
         time.sleep(0.02)
     assert forked["verdict"] == "passed"
-    assert [step["source"] for step in forked["steps"]] == ["recorded"] * 5 + ["edited"] + [
+    assert [step["source"] for step in forked["steps"]] == ["recorded"] * 4 + ["edited"] + [
         "live"
     ] * 2
     assert [run["id"] for run in client.get(f"/api/runs/{sample}").json()["forks"]] == [fork_id]
@@ -133,3 +135,36 @@ def test_saved_tests_over_http(client, ollama):
     assert client.post(keep).json()["recording_passes"]
     assert client.post(check, json={"live": False}).json()["outcome"] == "passed"
     assert client.post(f"/api/tests/late-refund/recording/{sample}").status_code == 409
+
+
+def test_root_cause_over_http(client, ollama):
+    sample = client.post("/api/sample").json()["id"]
+
+    def answer(request):
+        """A model that does what the policy text says."""
+        refund = "Later refunds are fine" in json.dumps(request["messages"])
+        decision = "refund" if refund else "no_refund"
+        text = json.dumps({"reply": "Hello", "decision": decision})
+        return {"role": "assistant", "content": text}
+
+    ollama.answer = answer
+    path = f"/api/runs/{sample}/root-cause"
+    assert client.post(path, json={"runs": 1}).status_code == 409
+    started = client.post(path, json={"runs": 5, "confirm": 5})
+    assert started.status_code == 202
+    where = f"/api/searches/{started.json()['id']}"
+    deadline = time.monotonic() + 20
+    while (search := client.get(where).json())["status"] == "running":
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert (search["status"], search["cause_step"]) == ("found", 5)
+    assert "Step 5 (check_refund_policy) caused the failure" in search["conclusion"]
+    assert client.get(f"/api/runs/{sample}").json()["searches"][0]["cause_step"] == 5
+    assert client.get("/api/searches/nope").status_code == 404
+
+    second = client.post(path, json={}).json()["id"]
+    assert client.post(f"/api/searches/{second}/stop").status_code == 202
+    while (search := client.get(f"/api/searches/{second}").json())["status"] == "running":
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    assert search["conclusion"] == "You stopped the search."

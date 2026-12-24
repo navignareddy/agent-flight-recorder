@@ -8,7 +8,7 @@ import secrets
 import sys
 from pathlib import Path
 
-from . import saved_tests
+from . import root_cause, saved_tests
 from .recorder import Edit
 from .runner import AGENTS, fork, record, replay
 from .server import serve
@@ -58,6 +58,28 @@ def _print_run(run: RunRow) -> None:
             print(f"    {side:<8} {_shorten(divergence[side], 300)}")
 
 
+def _find_cause(store: Store, args: argparse.Namespace) -> int:
+    search = root_cause.start_search(store, args.run_id, args.good, args.runs, args.confirm)
+    steps = ", ".join(str(item["step"]) for item in search.candidates_json)
+    print(f"Comparing with {search.good_run_id}. Steps that differ: {steps}")
+
+    def show(candidate: root_cause.Candidate, group: str, run: RunRow) -> None:
+        label = group.replace("_", " ")
+        print(f"  step {candidate.step}  {label:<15}  {run.verdict or run.status}", flush=True)
+
+    root_cause.finish_search(store, search, on_run=show)
+    for item in search.candidates_json:
+        if item["swapped"]["runs"]:
+            swapped, kept = item["swapped"], item["kept"]
+            print(
+                f"Step {item['step']} {item['name']}: "
+                f"{swapped['passes']} of {swapped['runs']} passed with the good result, "
+                f"{kept['passes']} of {kept['runs']} with its own"
+            )
+    print(root_cause.describe(search))
+    return 0 if search.status == "found" else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="afr", description=__doc__)
     parser.add_argument(
@@ -98,6 +120,13 @@ def main(argv: list[str] | None = None) -> int:
     change = fork_command.add_mutually_exclusive_group()
     change.add_argument("--output", type=json.loads, help="what the step returns, as JSON")
     change.add_argument("--input", type=json.loads, help="what the step is asked, as JSON")
+    cause_command = commands.add_parser("root-cause", help="find the step that caused a failure")
+    cause_command.add_argument("run_id", help="a run that failed")
+    cause_command.add_argument(
+        "--good", metavar="RUN_ID", help="a run that passed (default: newest)"
+    )
+    cause_command.add_argument("--runs", type=int, default=root_cause.DEFAULT_RUNS)
+    cause_command.add_argument("--confirm", type=int, default=root_cause.DEFAULT_CONFIRM)
     save_command = commands.add_parser("save-test", help="save a run as a test")
     save_command.add_argument("run_id")
     save_command.add_argument("name", help="for example late-refund")
@@ -144,6 +173,8 @@ def main(argv: list[str] | None = None) -> int:
             run = replay(store, args.run_id)
             _print_run(run)
             return 0 if run.status != "diverged" else 1
+        if args.command == "root-cause":
+            return _find_cause(store, args)
         if args.command == "save-test":
             test = saved_tests.save_test(
                 store, args.tests_folder, args.run_id, args.name, args.runs, args.required

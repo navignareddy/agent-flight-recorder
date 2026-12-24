@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { FlaskConical, GitBranch, Repeat, Search } from "lucide-react";
+import { Crosshair, FlaskConical, GitBranch, Repeat, Search } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -20,14 +20,14 @@ export function RunsPage() {
   const [filter, setFilter] = useState<Filter>("All");
   const [search, setSearch] = useState("");
   const [showReplays, setShowReplays] = useState(true);
-  const [showTests, setShowTests] = useState(false);
+  const [showAutomatic, setShowAutomatic] = useState(false);
   const runs = useQuery({ queryKey: ["runs"], queryFn: listRuns, refetchInterval: 3000 });
 
   const wanted = search.trim().toLowerCase();
   const inScope = (runs.data ?? []).filter(
     (run) =>
       (showReplays || run.mode !== "replay") &&
-      (showTests || run.mode !== "test") &&
+      (showAutomatic || !["test", "search"].includes(run.mode)) &&
       `${run.id} ${run.agent_name} ${requestText(run.input)}`.toLowerCase().includes(wanted),
   );
   const visible = inScope.filter(FILTERS[filter]);
@@ -70,7 +70,7 @@ export function RunsPage() {
               />
             </label>
             <Toggle label="Show replays" on={showReplays} onChange={setShowReplays} />
-            <Toggle label="Show live test runs" on={showTests} onChange={setShowTests} />
+            <Toggle label="Show automatic runs" on={showAutomatic} onChange={setShowAutomatic} />
           </div>
           {visible.length > 0 ? (
             <RunsTable runs={visible} />
@@ -121,6 +121,10 @@ function RunsTable({ runs }: { runs: RunSummary[] }) {
                   {run.mode === "replay" ? (
                     <>
                       <Repeat aria-hidden size={13} /> Replay of {run.parent_run_id}
+                    </>
+                  ) : run.mode === "search" ? (
+                    <>
+                      <Crosshair aria-hidden size={13} /> Root-cause search
                     </>
                   ) : run.mode === "test" ? (
                     <>

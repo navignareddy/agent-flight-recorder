@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import { getRun, replayRun, type Run, type RunSummary, type Step } from "./api";
+import { RootCauseButton } from "./RootCausePage";
 import { SaveTestButton } from "./SaveTestDialog";
 import { StepView } from "./StepView";
 import { checkText, entriesOf, problemsAt, sameCheck, startingPosition, type Entry } from "./timeline";
@@ -74,6 +75,7 @@ function DeckHeader({ run }: { run: Run }) {
       <span className="text-dim">{run.agent_name}</span>
       <div className="ml-auto flex items-center gap-4">
         {replay.error && <span role="alert" className="text-fail">{replay.error.message}</span>}
+        <RootCauseButton run={run} />
         <SaveTestButton run={run} />
         <Button primary onClick={() => replay.mutate()} disabled={replay.isPending || run.status === "running"}>
           <Repeat aria-hidden size={16} /> Replay

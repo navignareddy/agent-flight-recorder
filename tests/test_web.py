@@ -1,5 +1,6 @@
 """The web screens in a real browser. Uses the installed Google Chrome."""
 
+import json
 import os
 import re
 import threading
@@ -65,7 +66,7 @@ def open_sample(page):
 def test_the_sample_opens_at_the_problem(page):
     open_sample(page)
     expect(page.get_by_text("Failed check: “decision” should be no_refund")).to_be_visible()
-    expect(page.get_by_role("main")).to_contain_text("pleased to issue a refund")
+    expect(page.get_by_role("main")).to_contain_text("I will proceed to issue a refund")
 
 
 def test_stepping_with_mouse_and_keyboard(page):
@@ -73,20 +74,20 @@ def test_stepping_with_mouse_and_keyboard(page):
     page.get_by_role("button", name="check_refund_policy").click()
     expect(page.get_by_role("main")).to_contain_text("Use your judgement")
     page.keyboard.press("ArrowRight")
-    expect(page.get_by_text("Step 7 of 8")).to_be_visible()
+    expect(page.get_by_text("Step 6 of 7")).to_be_visible()
     page.keyboard.press("Home")
     expect(page.get_by_role("heading", name="Request")).to_be_visible()
     page.keyboard.press("ArrowLeft")
     expect(page.get_by_role("button", name="Previous")).to_be_disabled()
     page.get_by_role("button", name="Play", exact=True).click()
-    expect(page.get_by_text("Step 2 of 8")).to_be_visible()
+    expect(page.get_by_text("Step 2 of 7")).to_be_visible()
     page.get_by_role("button", name="Pause").click()
 
 
 def test_raw_json_and_earlier_messages(page):
     open_sample(page)
-    page.get_by_role("navigation").get_by_text("Model").nth(2).click()
-    page.get_by_role("button", name="Show 4 earlier messages").click()
+    page.get_by_role("navigation").get_by_text("Model").nth(1).click()
+    page.get_by_role("button", name="Show 2 earlier messages").click()
     expect(page.get_by_role("main")).to_contain_text("You are a support agent")
     page.get_by_label("Raw JSON").check()
     expect(page.get_by_role("main")).to_contain_text('"temperature": 0.7')
@@ -95,7 +96,7 @@ def test_raw_json_and_earlier_messages(page):
 def test_replay_matches_then_diverges_when_the_agent_changes(page, monkeypatch):
     open_sample(page)
     page.get_by_role("button", name="Replay").click()
-    expect(page.get_by_role("status")).to_contain_text("All 8 steps matched")
+    expect(page.get_by_role("status")).to_contain_text("All 7 steps matched")
 
     monkeypatch.setattr(agent, "SYSTEM_PROMPT", agent.SYSTEM_PROMPT + " Be brief.")
     page.get_by_role("button", name="Replay").click()
@@ -109,10 +110,10 @@ def test_runs_list_search_and_filters(page):
     expect(page.get_by_role("status")).to_be_visible()
     page.get_by_role("link", name="All runs").click()
     rows = page.locator("tbody tr")
-    expect(rows).to_have_count(2)
+    expect(rows).to_have_count(3)  # the failed sample, the good one, and the replay
     page.get_by_label("Show replays").uncheck()
-    expect(rows).to_have_count(1)
-    page.get_by_role("button", name="Passed 0").click()
+    expect(rows).to_have_count(2)
+    page.get_by_role("button", name="Diverged 0").click()
     expect(page.get_by_text("No runs match")).to_be_visible()
     page.get_by_role("button", name="Failed 1").click()
     page.get_by_label("Search runs").fill("headphones")
@@ -132,7 +133,7 @@ def test_fork_the_policy_step_and_compare(page, ollama):
     open_sample(page)
     page.get_by_role("button", name="check_refund_policy").click()
     page.get_by_role("button", name="Edit and fork from here").click()
-    page.get_by_role("button", name="Fork from step 6").click()
+    page.get_by_role("button", name="Fork from step 5").click()
     expect(page.get_by_role("alert")).to_contain_text("Nothing is changed yet")
 
     ollama.script = [reply("No."), reply('{"reply": "Sorry, no.", "decision": "no_refund"}')]
@@ -140,31 +141,31 @@ def test_fork_the_policy_step_and_compare(page, ollama):
     box.fill("Refunds end after 30 days. No exceptions.")
     # Arrow keys must move the cursor here, not the timeline.
     box.press("ArrowLeft")
-    page.get_by_role("button", name="Fork from step 6").click()
+    page.get_by_role("button", name="Fork from step 5").click()
     expect(page.get_by_role("banner")).to_contain_text("Passed")
-    expect(page.get_by_role("status")).to_contain_text("from step 6")
+    expect(page.get_by_role("status")).to_contain_text("from step 5")
     expect(page.get_by_role("navigation")).to_contain_text("edited")
 
     page.get_by_role("link", name="Compare with the original").click()
     main = page.get_by_role("main")
-    expect(main).to_contain_text("The change: what step 6, check_refund_policy, returned")
+    expect(main).to_contain_text("The change: what step 5, check_refund_policy, returned")
     expect(main).to_contain_text("First difference after the change")
     expect(main).to_contain_text("Sorry, no.")
 
-    page.get_by_role("link", name="sample-late-refund").click()
+    page.get_by_role("link", name="sample-promised-refund").click()
     page.get_by_role("link", name="Edited Passed").click()
-    expect(page.get_by_role("status")).to_contain_text("from step 6")
+    expect(page.get_by_role("status")).to_contain_text("from step 5")
 
 
 def test_edit_a_question_as_json_and_run_again_unchanged(page, ollama):
     open_sample(page)
-    page.get_by_role("navigation").get_by_text("Model").nth(3).click()
+    page.get_by_role("navigation").get_by_text("Model").nth(2).click()
     page.get_by_role("button", name="Edit and fork from here").click()
     page.get_by_role("button", name="What it was asked").click()
     expect(page.get_by_label("Instructions")).to_have_value(re.compile("You are a support agent"))
     page.get_by_role("button", name="Edit everything as JSON").click()
     page.get_by_label("JSON").fill("{not json")
-    page.get_by_role("button", name="Fork from step 8").click()
+    page.get_by_role("button", name="Fork from step 7").click()
     expect(page.get_by_role("alert")).to_contain_text("not valid JSON")
 
     ollama.script = [reply('{"reply": "Yes", "decision": "refund"}')]
@@ -210,3 +211,23 @@ def test_save_a_test_and_check_it(page, monkeypatch):
 def test_tests_page_explains_itself_when_empty(page):
     page.get_by_role("link", name="Tests").click()
     expect(page.get_by_role("main")).to_contain_text("Make sure a bug stays fixed")
+
+
+def test_find_the_cause(page, ollama):
+    def answer(request):
+        refund = "Later refunds are fine" in json.dumps(request["messages"])
+        decision = "refund" if refund else "no_refund"
+        return reply(json.dumps({"reply": "Hello", "decision": decision}))
+
+    ollama.answer = answer
+    open_sample(page)
+    page.get_by_role("button", name="Find the cause").click()
+    expect(page.get_by_role("status")).to_contain_text("Cause found", timeout=30_000)
+    main = page.get_by_role("main")
+    expect(main).to_contain_text("Step 5 (check_refund_policy) caused the failure")
+    expect(main.get_by_label("Good result swapped in: 30 of 30 passed")).to_be_visible()
+    expect(main.get_by_label("Step kept as it was: 0 of 30 passed")).to_be_visible()
+    main.get_by_role("button", name="Show table").click()
+    expect(main.get_by_role("cell", name="10 of 10 (72–100%)")).to_be_visible()
+    page.get_by_role("link", name="Open step 5").click()
+    expect(page.get_by_role("link", name="Cause: step 5")).to_be_visible()

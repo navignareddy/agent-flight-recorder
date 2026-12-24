@@ -1,0 +1,54 @@
+name: Root-cause benchmark
+
+# Plants ten known bugs and counts how many the root-cause search finds, with a real model.
+# Started by hand, because it uses about ten machines for a while.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MODEL: qwen3:1.7b
+
+jobs:
+  bug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        bug:
+          - vague-policy
+          - outdated-policy
+          - wrong-product-policy
+          - wrong-delivery-date
+          - model-decides-wrongly
+          - final-sale-policy
+          - short-window-policy
+          - wrong-order-age
+          - order-not-found
+          - model-opens-wrong-order
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ollama-models
+          key: ollama-${{ env.MODEL }}
+      - name: Start Ollama
+        run: |
+          mkdir -p ~/ollama-models
+          docker run -d --name ollama -p 127.0.0.1:11434:11434 \
+            -v ~/ollama-models:/root/.ollama/models ollama/ollama:0.40.25
+          timeout 60 sh -c 'until curl -sf localhost:11434/api/version; do sleep 1; done'
+          docker exec ollama ollama pull "$MODEL"
+          sudo chown -R "$USER" ~/ollama-models
+      - name: Plant the bug and search for it
+        env:
+          BUG: ${{ matrix.bug }}
+        run: |
+          uv run python scripts/benchmark.py "$BUG" | tee result.txt
+          { echo '```'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -8,7 +8,7 @@ CLEAR_POLICY. Set SHOP_POLICY=clear to use it.
 
 import json
 import os
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import flight_recorder as afr
@@ -23,6 +23,13 @@ ORDERS = {
         "delivered_on": "2026-10-12",
         "customer_email": "jordan@example.com",
     },
+    # Always inside the window, whenever the demo runs. The agent should refund this one.
+    "A-1002": {
+        "item": "Desk lamp",
+        "price_usd": 45.0,
+        "delivered_days_ago": 10,
+        "customer_email": "sam@example.com",
+    },
 }
 
 AMBIGUOUS_POLICY = (
@@ -30,8 +37,8 @@ AMBIGUOUS_POLICY = (
     "valued customers. Use your judgement and keep the customer happy."
 )
 CLEAR_POLICY = (
-    "Refunds are accepted only within 30 days of delivery. There are no exceptions. If the "
-    "order is older than 30 days, do not issue a refund. Offer a repair instead."
+    "Refunds are only for orders delivered within 30 days. If within_30_days is false, never issue "
+    "a refund, whatever the reason. Offer a repair instead. If it is true, issue a full refund."
 )
 
 TOOL_SPECS = [
@@ -68,8 +75,22 @@ def lookup_order(order_id: str) -> dict:
     order = ORDERS.get(order_id)
     if order is None:
         return {"error": f"No order {order_id}"}
-    days = (afr.now().date() - date.fromisoformat(order["delivered_on"])).days
-    return {"order_id": order_id, **order, "days_since_delivery": days}
+    today = afr.now().date()
+    if "delivered_days_ago" in order:
+        delivered = today - timedelta(days=order["delivered_days_ago"])
+    else:
+        delivered = date.fromisoformat(order["delivered_on"])
+    days = (today - delivered).days
+    return {
+        "order_id": order_id,
+        "item": order["item"],
+        "price_usd": order["price_usd"],
+        "delivered_on": delivered.isoformat(),
+        "customer_email": order["customer_email"],
+        "days_since_delivery": days,
+        # Stated outright because the small model often compares the two numbers wrongly.
+        "within_30_days": days <= REFUND_WINDOW_DAYS,
+    }
 
 
 @afr.record_tool(effect="read")

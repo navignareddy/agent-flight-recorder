@@ -3,7 +3,7 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export type RunSummary = {
   id: string;
   agent_name: string;
-  mode: "record" | "replay" | "fork" | "test";
+  mode: "record" | "replay" | "fork" | "test" | "search";
   status: "running" | "completed" | "error" | "diverged";
   verdict: "passed" | "failed" | null;
   parent_run_id: string | null;
@@ -47,6 +47,7 @@ export type Run = RunSummary & {
   divergence: Divergence | null;
   /** Forks made from this run, or from the original if this is a replay. */
   forks: RunSummary[];
+  searches: { id: string; status: Search["status"]; cause_step: number | null }[];
   original: {
     code_version: string;
     duration_ms: number | null;
@@ -119,5 +120,37 @@ export const checkTest = (name: string, live: boolean) =>
   request<TestResult>(`/tests/${encodeURIComponent(name)}/check`, "POST", { live });
 export const updateRecording = (name: string, runId: string) =>
   request<SavedTest>(`/tests/${encodeURIComponent(name)}/recording/${encodeURIComponent(runId)}`, "POST");
+
+export type Tally = { passes: number; runs: number; run_ids: string[]; likely_range: [number, number] };
+
+export type Candidate = {
+  step: number;
+  name: string;
+  kind: Step["kind"];
+  before: Json;
+  after: Json;
+  swapped: Tally;
+  kept: Tally;
+  confirm_swapped: Tally;
+  confirm_kept: Tally;
+  clear: boolean;
+};
+
+export type Search = {
+  id: string;
+  run_id: string;
+  good_run_id: string;
+  status: "running" | "found" | "not_found" | "stopped";
+  cause_step: number | null;
+  conclusion: string;
+  runs: number;
+  confirm: number;
+  candidates: Candidate[];
+};
+
+export const startSearch = (runId: string) =>
+  request<Search>(`/runs/${encodeURIComponent(runId)}/root-cause`, "POST", {});
+export const getSearch = (id: string) => request<Search>(`/searches/${encodeURIComponent(id)}`);
+export const stopSearch = (id: string) => request<null>(`/searches/${encodeURIComponent(id)}/stop`, "POST");
 
 export const loadSample = () => request<{ id: string }>("/sample", "POST");

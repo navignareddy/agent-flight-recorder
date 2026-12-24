@@ -14,12 +14,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import saved_tests
+from . import root_cause, saved_tests
 from .recorder import Edit
 from .runner import AGENTS, prepare_fork, replay
 from .saved_tests import SavedTest
 from .stats import likely_range
-from .store import ResultRow, RunRow, Store, as_utc
+from .store import ResultRow, RunRow, SearchRow, Store, as_utc
 
 WEB_FOLDER = Path(__file__).parent / "web"
 LOCAL_HOSTS = ["localhost", "127.0.0.1"]
@@ -54,6 +54,10 @@ def run_details(store: Store, run: RunRow) -> dict[str, Any]:
         "output": run.output_json,
         "error": run.error_json,
         "divergence": run.divergence_json,
+        "searches": [
+            {"id": search.id, "status": search.status, "cause_step": search.cause_step}
+            for search in store.list_searches(original.id)
+        ],
         "forks": [run_summary(fork, 0) for fork in store.list_forks(original.id)],
         "original": {
             "code_version": original.code_version,
@@ -116,6 +120,34 @@ def result_summary(store: Store, result: ResultRow) -> dict[str, Any]:
         "passing_run_id": saved_tests.passing_run(store, result) if result.live else None,
         "commit_sha": result.commit_sha,
         "created_at": as_utc(result.created_at).isoformat(),
+    }
+
+
+class SearchRequest(BaseModel):
+    good_run_id: str | None = None
+    runs: int = root_cause.DEFAULT_RUNS
+    confirm: int = root_cause.DEFAULT_CONFIRM
+
+
+def search_details(search: SearchRow) -> dict[str, Any]:
+    def tally(counts: dict) -> dict:
+        return counts | {"likely_range": likely_range(counts["passes"], counts["runs"])}
+
+    groups = ("swapped", "kept", "confirm_swapped", "confirm_kept")
+    return {
+        "id": search.id,
+        "run_id": search.run_id,
+        "good_run_id": search.good_run_id,
+        "status": search.status,
+        "cause_step": search.cause_step,
+        "conclusion": root_cause.describe(search),
+        "runs": search.runs,
+        "confirm": search.confirm,
+        "candidates": [
+            item | {group: tally(item[group]) for group in groups}
+            for item in search.candidates_json
+        ],
+        "created_at": as_utc(search.created_at).isoformat(),
     }
 
 
@@ -195,6 +227,43 @@ def create_app(store: Store, tests_folder: Path = saved_tests.DEFAULT_FOLDER) ->
         except KeyError:
             raise HTTPException(404, f"There is no test called {name}.") from None
 
+    stops: dict[str, threading.Event] = {}
+
+    def load_search(search_id: str) -> SearchRow:
+        try:
+            return store.get_search(search_id)
+        except KeyError:
+            raise HTTPException(404, f"There is no search called {search_id}.") from None
+
+    @app.post("/api/runs/{run_id}/root-cause", status_code=202)
+    def find_root_cause(run_id: str, request: SearchRequest) -> dict:
+        require_agent(load(run_id).agent_name)
+        if request.good_run_id:
+            load(request.good_run_id)
+        try:
+            search = root_cause.start_search(
+                store, run_id, request.good_run_id, request.runs, request.confirm
+            )
+        except ValueError as problem:
+            raise HTTPException(409, str(problem)) from None
+        stops[search.id] = threading.Event()
+        details = search_details(search)
+        threading.Thread(
+            target=root_cause.finish_search, args=(store, search, stops[search.id]), daemon=True
+        ).start()
+        return details
+
+    @app.get("/api/searches/{search_id}")
+    def get_search(search_id: str) -> dict:
+        return search_details(load_search(search_id))
+
+    @app.post("/api/searches/{search_id}/stop", status_code=202)
+    def stop_search(search_id: str) -> None:
+        """Ask a search to stop. The fork it is on finishes first."""
+        load_search(search_id)
+        if search_id in stops:
+            stops[search_id].set()
+
     @app.get("/api/tests")
     def list_tests() -> list[dict]:
         return [test_summary(test) for test in saved_tests.load_tests(tests_folder)]
@@ -244,8 +313,11 @@ def create_app(store: Store, tests_folder: Path = saved_tests.DEFAULT_FOLDER) ->
 
     @app.post("/api/sample")
     def load_sample() -> dict:
-        sample = resources.files("shop_agent") / "samples" / "promised_refund.json"
-        return {"id": store.import_run(json.loads(sample.read_text()))}
+        """Load a failed run, and a good one so that root-cause search has something to compare."""
+        samples = resources.files("shop_agent") / "samples"
+        store.import_run(json.loads((samples / "declined_refund.json").read_text()))
+        failed = json.loads((samples / "promised_refund.json").read_text())
+        return {"id": store.import_run(failed)}
 
     app.mount("/", StaticFiles(directory=WEB_FOLDER, html=True), name="web")
     return app

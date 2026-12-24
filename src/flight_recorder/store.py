@@ -27,7 +27,8 @@ class RunRow(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     agent_name: Mapped[str] = mapped_column(index=True)
     code_version: Mapped[str]
-    mode: Mapped[str]  # record, replay, fork, or test (one run of a live check)
+    # record, replay or fork, or made automatically: test (live check) or search (root cause)
+    mode: Mapped[str]
     status: Mapped[str]  # running, completed, error or diverged
     verdict: Mapped[str | None]  # passed, failed, or empty when it was not judged
     parent_run_id: Mapped[str | None] = mapped_column(ForeignKey("runs.id"), index=True)
@@ -80,6 +81,23 @@ class ResultRow(Base):
     run_ids_json: Mapped[Any] = mapped_column(JSON)
     commit_sha: Mapped[str | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class SearchRow(Base):
+    """One root-cause search."""
+
+    __tablename__ = "searches"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    good_run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"))
+    status: Mapped[str]  # running, found, not_found or stopped
+    message: Mapped[str | None]
+    cause_step: Mapped[int | None]
+    runs: Mapped[int]
+    confirm: Mapped[int]
+    candidates_json: Mapped[Any] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 def alembic_config(url: str) -> Config:
@@ -175,6 +193,46 @@ class Store:
             db.merge(result)
         return result
 
+    def create_search(self, **fields: Any) -> SearchRow:
+        with Session(self.engine, expire_on_commit=False) as db, db.begin():
+            search = SearchRow(id=uuid.uuid4().hex[:12], created_at=datetime.now(UTC), **fields)
+            db.add(search)
+        return search
+
+    def save_search(self, search: SearchRow, **fields: Any) -> SearchRow:
+        for name, value in fields.items():
+            setattr(search, name, value)
+        with Session(self.engine, expire_on_commit=False) as db, db.begin():
+            db.merge(search)
+        return search
+
+    def get_search(self, search_id: str) -> SearchRow:
+        with Session(self.engine, expire_on_commit=False) as db:
+            search = db.get(SearchRow, search_id)
+        if search is None:
+            raise KeyError(search_id)
+        return search
+
+    def list_searches(self, run_id: str) -> list[SearchRow]:
+        with Session(self.engine, expire_on_commit=False) as db:
+            query = (
+                select(SearchRow)
+                .where(SearchRow.run_id == run_id)
+                .order_by(SearchRow.created_at.desc())
+            )
+            return list(db.scalars(query))
+
+    def list_passing_runs(self, agent_name: str) -> list[RunRow]:
+        """Newest first. Leaves out replays, which have no steps, and the search's own forks."""
+        with Session(self.engine, expire_on_commit=False) as db:
+            query = (
+                select(RunRow)
+                .where(RunRow.agent_name == agent_name, RunRow.verdict == "passed")
+                .where(RunRow.mode.in_(["record", "fork", "test"]))
+                .order_by(RunRow.created_at.desc())
+            )
+            return list(db.scalars(query))
+
     def list_results(self, test_name: str, limit: int = 20) -> list[ResultRow]:
         with Session(self.engine, expire_on_commit=False) as db:
             query = (
@@ -194,12 +252,14 @@ class Store:
         }
         with Session(self.engine) as db, db.begin():
             query = select(RunRow).where(
-                RunRow.mode.in_(["fork", "test"]), RunRow.status == "running"
+                RunRow.mode.in_(["fork", "test", "search"]), RunRow.status == "running"
             )
             for run in db.scalars(query):
                 run.status, run.error_json = "error", problem
             for result in db.scalars(select(ResultRow).where(ResultRow.outcome == "running")):
                 result.outcome, result.message = "error", problem["message"]
+            for search in db.scalars(select(SearchRow).where(SearchRow.status == "running")):
+                search.status, search.message = "stopped", problem["message"]
 
     def count_steps(self, run_ids: list[str]) -> dict[str, int]:
         with Session(self.engine) as db:
