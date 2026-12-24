@@ -54,3 +54,18 @@ jobs:
     steps:
       - id: publish
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Open the public page and every file it names
+        env:
+          PAGE: ${{ steps.publish.outputs.page_url }}
+        run: |
+          get() { curl --fail --silent --show-error --location --retry 5 --retry-all-errors "$1"; }
+          get "$PAGE" | tee page.html | grep "<title>Agent Flight Recorder</title>"
+          files=$(grep -oE 'assets/[^"]+' page.html)
+          for file in $files; do
+            get "$PAGE$file" > saved
+            echo "$file: $(wc -c < saved) bytes"
+          done
+          # The recordings load later, from a file that the main script names.
+          script=$(echo "$files" | grep -m1 "js$")
+          recordings=$(get "$PAGE$script" | grep -oE 'demo-[A-Za-z0-9_-]+\.js' | head -1)
+          get "${PAGE}assets/$recordings" | grep -c "sample-promised-refund"

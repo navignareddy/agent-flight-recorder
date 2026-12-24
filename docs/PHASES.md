@@ -2,12 +2,14 @@
 
 ## Phase 6: guided tour, online demo and video
 
-Built 24 December 2026. The online demo is not public yet.
+Finished 24 December 2026.
 
 **Passed**
 
 - A 60-second guided tour. A browser test follows it from start to end, and checks that what it says about
   the sample is true.
+- The [online demo](https://navignareddy.github.io/agent-flight-recorder/) is public. Each time it is published, GitHub
+  opens the address without signing in and checks that the page and its files load.
 - The online demo works in Chrome. The tour, all 27 recorded runs, replay, compare, the root-cause report
   and the tests page opened without a browser error. Buttons that need a server say so.
 - A [2-minute video](demo.mp4), silent with captions. It shows the online demo's real recordings.
@@ -16,17 +18,9 @@ Built 24 December 2026. The online demo is not public yet.
 
 - The model's answer was below the conversation and often off the screen. It now comes first.
 
-**Not done yet**
-
-- The demo has no public address. GitHub Pages has to be switched on once by the repository's owner:
-  [Settings, Pages](https://github.com/navignareddy/agent-flight-recorder/settings/pages), then set Source
-  to "GitHub Actions". Then run the
-  [Online demo](https://github.com/navignareddy/agent-flight-recorder/actions/workflows/demo.yml) workflow.
-
 **Not checked**
 
 - Safari, Firefox, phones, and anything on a Mac.
-- The publishing step itself, because Pages is still off.
 
 **Try it:** click **Take the 60-second tour** on the start page.
 
@@ -95,6 +89,9 @@ Finished 24 December 2026.
   | [Clear (the bug switched off)](https://github.com/navignareddy/agent-flight-recorder/actions/runs/51516354536) | 10 of 10 | Passed |
   | [Vague (the planted bug)](https://github.com/navignareddy/agent-flight-recorder/actions/runs/51516357107) | 0 of 10 | Failed, as it should |
 
+- The first [nightly run](https://github.com/navignareddy/agent-flight-recorder/actions/runs/51608314152)
+  passed on its own schedule.
+
 **Problems found and fixed**
 
 - **The same model name can mean different files.** Phases 1 to 3 were measured with a copy of
@@ -107,7 +104,6 @@ Finished 24 December 2026.
 **Not checked**
 
 - Safari, Firefox, and anything on a Mac.
-- The nightly run. It uses the same steps as the runs above, but has not yet passed on its own schedule.
 - 10 runs cannot tell a 100% pass rate from, say, 80%. The report shows the likely range.
 
 **Try it:** follow [Save the bug as a test](../README.md#save-the-bug-as-a-test).

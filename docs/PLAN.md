@@ -145,7 +145,7 @@ A phase is done when its tests pass in GitHub Actions and [PHASES.md](https://gi
 | 3 | 8-9 | Fork and compare | Built |
 | 4 | 10-11 | Save as test, GitHub Action for saved tests | Built |
 | 5 | 12 | Root-cause search and screen, set of 10 planted bugs | Built |
-| 6 | 13-14 | Browser tests, hosting, README, 2-minute video | Built. Hosting waits for GitHub Pages to be switched on |
+| 6 | 13-14 | Browser tests, hosting, README, 2-minute video | Built. The [demo](https://navignareddy.github.io/agent-flight-recorder/) is public |
 
 ## 9. Testing and numbers to measure
 

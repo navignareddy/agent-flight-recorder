@@ -2,6 +2,9 @@
 
 Record an AI agent's run, replay it exactly, and find out where it went wrong.
 
+**[Open the live demo](https://navignareddy.github.io/agent-flight-recorder/)** and click **Take the 60-second tour**. It needs no
+install and no account.
+
 An AI agent can give a different answer each time you run it, which makes a bad answer hard to
 investigate. This tool saves everything the agent asked for during a run (model replies, tool
 results, the time, random numbers). You can then run the agent again on those saved answers and
@@ -14,6 +17,17 @@ get the same run, without calling the model or any tool.
 
 [Watch the 2-minute video](docs/demo.mp4). The [phase reports](docs/PHASES.md) say what was tested, what
 was not, and what went wrong on the way. The [plan](docs/PLAN.md) explains the design.
+
+## Who does what
+
+- **The AI model** plays the shop's support agent, the one being investigated. It runs on your computer
+  with [Ollama](https://ollama.com). It never judges its own mistakes.
+- **The recorder** finds the faulty step. It is ordinary code: it swaps steps, runs the agent again and
+  counts how often each version passes.
+- **You** say once what a correct result looks like, as a few simple checks, and you decide how to fix the
+  step it finds.
+
+The online demo uses no AI while you look at it. It shows runs recorded earlier with the real model.
 
 ## Try it on a Mac
 
