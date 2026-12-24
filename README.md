@@ -8,8 +8,8 @@ results, the time, random numbers). You can then run the agent again on those sa
 get the same run, without calling the model or any tool.
 
 **What works today:** recording, exact replay, pointing at the step where changed code stops
-matching the recording, and web screens to look at all of it. Forking a run and root-cause search
-are next. See the
+matching the recording, forking a run at any step, and web screens for all of it. Saving a run as a
+test and root-cause search are next. See the
 [plan](docs/PLAN.md) and the [phase reports](docs/PHASES.md).
 
 ## Try it on a Mac
@@ -32,13 +32,26 @@ in. Click **Replay** to run the agent again on the recorded answers.
 
 Press Ctrl+C in Terminal to stop.
 
-### Record your own
+### Fix the bad step and see what happens
 
-This also needs [Ollama](https://ollama.com/download), which runs the AI model on your own
-computer. It needs no account or key. Open it once after installing it, then:
+This runs the AI model on your own computer, using [Ollama](https://ollama.com/download). It needs no
+account or key. Open it once after installing it, then:
 
 ```bash
 ollama pull qwen3:1.7b          # downloads about 1.4 GB, once
+```
+
+In the sample failure, open step 6, `check_refund_policy`, and click **Edit and fork from here**.
+Replace the policy with something firm, such as "Refunds are accepted only within 30 days of delivery.
+There are no exceptions." Click **Fork from step 6**. Steps 1 to 5 are reused and the rest runs live.
+The agent should now refuse, and **Compare with the original** shows both runs side by side.
+
+Try **Run again unchanged** too. It gives the agent another chance with the old text, so you can see
+whether your edit made the difference or luck did.
+
+### Record your own
+
+```bash
 uv run afr record --until-failed 10
 ```
 
@@ -60,7 +73,7 @@ the same run again. You should see `Diverged at step 3`, because step 3 is where
 first sent to the model. The web screens show the exact words that changed. Restart
 `uv run afr serve` after changing an agent, because it loads the code when it starts.
 
-Other commands: `uv run afr list` and `uv run afr show YOUR_RUN_ID`.
+Other commands: `uv run afr list`, `uv run afr show YOUR_RUN_ID` and `uv run afr fork YOUR_RUN_ID --step 6`.
 
 ## Use it in your own agent
 
@@ -68,8 +81,8 @@ Other commands: `uv run afr list` and `uv run afr show YOUR_RUN_ID`.
 import flight_recorder as afr
 
 
-@afr.record_llm
-def ask_model(prompt): ...
+@afr.record_llm(seed="seed")  # which argument is the random seed, so that forks can vary it
+def ask_model(prompt, seed): ...
 
 
 @afr.record_tool(effect="read")
@@ -90,6 +103,13 @@ Then `uv run afr --app my_module record --agent my-agent --input '{"question": "
 Runs go to a SQLite file in `.afr/`. Set `DATABASE_URL` to a `postgresql://` address to use
 PostgreSQL instead, with `uv run --extra postgres afr ...`.
 
+## Forks and the outside world
+
+A fork never runs a tool tagged `effect="write"`. The tool returns a stand-in answer instead: whatever
+its `simulate` function gives, or `{"ok": True, "simulated": True}`. If a tool tagged `read`, or a
+model function, tries to call a write tool, the run stops with an error. This protects you only if the
+tags are right. Code that changes something without going through a recorded tool runs for real.
+
 ## Limits
 
 - Replay is only as exact as what you record. A direct call to `datetime.now()`, a file read or an
@@ -97,7 +117,8 @@ PostgreSQL instead, with `uv run --extra postgres afr ...`.
 - Arguments and results of recorded functions must be plain JSON.
 - Async agents, streaming, and recorded calls from several threads are refused with an error.
 - Emails, card numbers and fields such as `password` are replaced before saving. Names, phone
-  numbers and addresses are not. An agent that picks apart a replaced value may diverge on replay.
+  numbers and addresses are not. An agent that picks apart a replaced value may diverge on replay, and
+  in a fork the model sees `[EMAIL]` where the live run saw the address.
 
 ## Run the tests
 

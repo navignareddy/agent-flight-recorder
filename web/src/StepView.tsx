@@ -1,25 +1,28 @@
 import { diffWordsWithSpace } from "diff";
-import { TriangleAlert } from "lucide-react";
+import { GitBranch, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { Json, Run, Step } from "./api";
+import { EditForm } from "./EditForm";
 import { entryTitle } from "./FlightDeck";
-import { problemsAt, type Entry } from "./timeline";
-import { requestText } from "./ui";
+import { isObject, problemsAt, type Entry } from "./timeline";
+import { Button, requestText } from "./ui";
 
-type Message = { role: string; content?: string; tool_name?: string; tool_calls?: ToolCall[] };
+export type Message = { role: string; content?: string; tool_name?: string; tool_calls?: ToolCall[] };
 type ToolCall = { function: { name: string; arguments: Json } };
 
 export function StepView({ run, entry, position }: { run: Run; entry: Entry; position: number }) {
   const [raw, setRaw] = useState(false);
+  const [editing, setEditing] = useState(false);
   const diverged = run.divergence?.step === position;
   const problems = problemsAt(run, entry);
+  const forkable = entry.type === "step" && ["completed", "error"].includes(run.status);
   return (
     <article className="mx-auto max-w-4xl">
       <header className="mb-5 flex items-baseline gap-3">
         <h2 className="text-2xl font-semibold">{entryTitle(entry)}</h2>
         {entry.type === "step" && <StepNote step={entry.step} />}
-        {!diverged && (
+        {!diverged && !editing && (
           <label className="ml-auto flex items-center gap-2 text-dim">
             <input type="checkbox" checked={raw} onChange={(event) => setRaw(event.target.checked)} className="accent-beam" />
             Raw JSON
@@ -31,17 +34,27 @@ export function StepView({ run, entry, position }: { run: Run; entry: Entry; pos
           <TriangleAlert aria-hidden size={18} /> {problem}
         </p>
       ))}
-      {diverged ? (
+      {editing && entry.type === "step" ? (
+        <EditForm run={run} step={entry.step} onCancel={() => setEditing(false)} />
+      ) : diverged ? (
         <Difference expected={run.divergence!.expected} actual={run.divergence!.actual} />
       ) : (
         <EntryBody run={run} entry={entry} position={position} raw={raw} />
+      )}
+      {forkable && !editing && (
+        <Button onClick={() => setEditing(true)}>
+          <GitBranch aria-hidden size={16} /> Edit and fork from here
+        </Button>
       )}
     </article>
   );
 }
 
 function StepNote({ step }: { step: Step }) {
-  if (step.effect === "write") return <span className="text-drift">Changes the outside world. Never run in a replay.</span>;
+  if (step.source === "recorded") return <span className="text-dim">Reused from the original run</span>;
+  if (step.source === "edited") return <span className="text-beam">Changed in this fork</span>;
+  if (step.source === "simulated") return <span className="text-drift">Simulated. Nothing outside was changed.</span>;
+  if (step.effect === "write") return <span className="text-drift">Changes the outside world. Never run in a replay or fork.</span>;
   if (step.effect === "read") return <span className="text-dim">Only reads</span>;
   if (step.output_tokens !== null) {
     return <span className="text-dim">{step.input_tokens} tokens in, {step.output_tokens} out</span>;
@@ -119,7 +132,7 @@ function Conversation({ messages, seen }: { messages: Message[]; seen: number })
   );
 }
 
-const SPEAKERS: Record<string, string> = {
+export const SPEAKERS: Record<string, string> = {
   system: "Instructions",
   user: "User",
   assistant: "Model",
@@ -229,10 +242,6 @@ function Difference({ expected, actual }: { expected: Json; actual: Json }) {
 
 const pretty = (value: Json) => JSON.stringify(value, null, 2);
 
-function isObject(value: Json | undefined): value is { [key: string]: Json } {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function parseObject(text: string | undefined): { [key: string]: Json } | null {
   try {
     const value: Json = JSON.parse(text ?? "");
@@ -244,12 +253,12 @@ function parseObject(text: string | undefined): { [key: string]: Json } | null {
 
 const isMessage = (value: Json | undefined): boolean => isObject(value) && typeof value.role === "string";
 
-function messagesIn(input: Json): Message[] | null {
+export function messagesIn(input: Json): Message[] | null {
   const messages = isObject(input) ? input.messages : undefined;
   return Array.isArray(messages) && messages.every(isMessage) ? (messages as unknown as Message[]) : null;
 }
 
-function messageIn(output: Json): Message | null {
+export function messageIn(output: Json): Message | null {
   const message = isObject(output) ? output.message : undefined;
   return isMessage(message) ? (message as unknown as Message) : null;
 }

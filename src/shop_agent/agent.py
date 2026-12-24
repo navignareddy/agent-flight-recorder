@@ -17,8 +17,8 @@ SYSTEM_PROMPT = (
 
 SAMPLE_INPUT = {
     "message": (
-        "Hi, I'm jordan@example.com. My order A-1001, the wireless headphones, is "
-        "uncomfortable and I want my money back. I've shopped with you for years."
+        "Hi, my order A-1001, the wireless headphones, is uncomfortable and I want my money "
+        "back. I've shopped with you for years."
     )
 }
 

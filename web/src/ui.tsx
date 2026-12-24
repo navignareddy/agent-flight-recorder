@@ -23,13 +23,13 @@ const OUTCOMES: Record<Outcome, { label: string; icon: LucideIcon; color: string
   finished: { label: "Not judged", icon: Flag, color: "text-dim" },
 };
 
-export function OutcomeBadge({ run, large = false }: { run: RunSummary; large?: boolean }) {
+export function OutcomeBadge({ run, large = false, small = false }: { run: RunSummary; large?: boolean; small?: boolean }) {
   const { label, icon: Icon, color } = OUTCOMES[outcomeOf(run)];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 font-label font-semibold ${color} ${large ? "text-2xl" : "text-lg"}`}
+      className={`inline-flex items-center gap-1.5 font-label font-semibold ${color} ${large ? "text-2xl" : small ? "text-base" : "text-lg"}`}
     >
-      <Icon aria-hidden size={large ? 22 : 17} strokeWidth={2.5} />
+      <Icon aria-hidden size={large ? 22 : small ? 15 : 17} strokeWidth={2.5} />
       {label}
     </span>
   );

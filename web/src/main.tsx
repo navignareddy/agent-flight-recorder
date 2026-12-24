@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import { HashRouter, Route, Routes } from "react-router";
 
+import { ComparePage } from "./ComparePage";
 import { FlightDeck } from "./FlightDeck";
 import { RunsPage } from "./RunsPage";
 import { Notice } from "./ui";
@@ -24,6 +25,7 @@ createRoot(document.getElementById("root")!).render(
       <Routes>
         <Route path="/" element={<RunsPage />} />
         <Route path="/runs/:id" element={<FlightDeck />} />
+        <Route path="/runs/:id/compare" element={<ComparePage />} />
         <Route path="*" element={<Notice title="There is no page here." />} />
       </Routes>
     </HashRouter>

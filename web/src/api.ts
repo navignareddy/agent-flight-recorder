@@ -3,7 +3,7 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export type RunSummary = {
   id: string;
   agent_name: string;
-  mode: "record" | "replay";
+  mode: "record" | "replay" | "fork";
   status: "running" | "completed" | "error" | "diverged";
   verdict: "passed" | "failed" | null;
   parent_run_id: string | null;
@@ -11,7 +11,11 @@ export type RunSummary = {
   created_at: string;
   duration_ms: number | null;
   step_count: number;
+  fork: { step: number; edit: Edit | null; seed: number } | null;
 };
+
+/** A change to what a step returned, or to what it was asked. */
+export type Edit = { field: "output" | "input"; value: Json };
 
 export type RecordedError = { type: string; message: string };
 
@@ -26,6 +30,7 @@ export type Step = {
   latency_ms: number;
   input_tokens: number | null;
   output_tokens: number | null;
+  source: "recorded" | "edited" | "live" | "simulated";
 };
 
 export type Check = { type: string; tool?: string; path?: string; pattern?: string };
@@ -40,6 +45,8 @@ export type Run = RunSummary & {
   output: Json;
   error: RecordedError | null;
   divergence: Divergence | null;
+  /** Forks made from this run, or from the original if this is a replay. */
+  forks: RunSummary[];
   original: {
     code_version: string;
     duration_ms: number | null;
@@ -49,16 +56,23 @@ export type Run = RunSummary & {
   steps: Step[];
 };
 
-async function request<T>(path: string, method = "GET"): Promise<T> {
+async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`api${path}`, { method });
+    response = await fetch(`api${path}`, {
+      method,
+      ...(body !== undefined && {
+        body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json" },
+      }),
+    });
   } catch {
     throw new Error("The server is not answering. Check that `afr serve` is still running in Terminal.");
   }
   if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    throw new Error(body?.detail ?? `The server reported an error (${response.status}).`);
+    const problem = await response.json().catch(() => null);
+    const detail = typeof problem?.detail === "string" ? problem.detail : null;
+    throw new Error(detail ?? `The server reported an error (${response.status}).`);
   }
   return response.json();
 }
@@ -67,4 +81,6 @@ export const listRuns = () => request<RunSummary[]>("/runs");
 export const getRun = (id: string) => request<Run>(`/runs/${encodeURIComponent(id)}`);
 export const replayRun = (id: string) =>
   request<Run>(`/runs/${encodeURIComponent(id)}/replay`, "POST");
+export const forkRun = (id: string, step: number, edit: Edit | null) =>
+  request<{ id: string }>(`/runs/${encodeURIComponent(id)}/fork`, "POST", { step, edit });
 export const loadSample = () => request<{ id: string }>("/sample", "POST");

@@ -3,7 +3,7 @@
 > Record an AI agent's run, replay it exactly, change one step, and find out which step caused the failure.
 
 **Build window:** weeks 1-2 (assumes 25-30 hours a week)
-**Status:** phases 1 (demo agent, recorder, exact replay) and 2 (web screens) are built. See [the phase report](https://github.com/navignareddy/agent-flight-recorder/blob/main/docs/PHASES.md) for what was tested.
+**Status:** phases 1 (demo agent, recorder, exact replay), 2 (web screens) and 3 (fork and compare) are built. See [the phase report](https://github.com/navignareddy/agent-flight-recorder/blob/main/docs/PHASES.md) for what was tested.
 **Code:** <https://github.com/navignareddy/agent-flight-recorder>
 
 ## 1. The problem and the user
@@ -63,26 +63,29 @@ flowchart LR
 | Private data | Emails, card numbers and secret fields are replaced before anything is stored. Hashes use the replaced text, so replay still matches. | Redacting later would leave a copy in the database. |
 | Database column type | `JSON`, not `JSONB`. | `JSONB` reorders keys, which changes the text an agent builds from a replayed result and causes false divergence. |
 | Default database | SQLite file with no setup. PostgreSQL through `DATABASE_URL`. Tests run on both. | Trying the project should take one command. |
+| What can be edited in a fork? | What a step returned, or what it was asked. | Changing an answer tests "was this step's result the problem?". Changing a question tests "would it have answered better?". |
+| How do repeated forks differ? | The recorder swaps in a new model seed after the fork point. `@record_llm(seed=...)` says where the seed is. | With the original seed, the model would mostly repeat itself. |
+| What time is it in a fork? | The clock carries on from the original run. | Otherwise a fork made weeks later would see an order suddenly become older. |
 | Not supported yet | Async agents, streaming, and recorded calls from several threads. All are refused with a clear error. | Order is what replay relies on. A silent gap would be worse than an error. |
 
 ### Data model
 
 | Table | Key fields |
 |---|---|
-| `runs` | id, agent_name, code_version, mode, status, verdict, parent_run_id, input_json, config_json, checks_json, failed_checks_json, output_json, error_json, divergence_json, created_at, duration_ms. `fork_step` and the edit are added with forking. |
-| `steps` | run_id, index, kind, name, effect, input_json, output_json, error_json, request_hash, latency_ms, input_tokens, output_tokens |
+| `runs` | id, agent_name, code_version, mode, status, verdict, parent_run_id, input_json, config_json, checks_json, failed_checks_json, output_json, error_json, divergence_json, created_at, duration_ms. For forks, `fork_json` holds the step, the edit and the new seed. |
+| `steps` | run_id, index, kind, name, effect, source (recorded, edited, live or simulated), input_json, output_json, error_json, request_hash, latency_ms, input_tokens, output_tokens |
 | `tests` | id, source_run_id, assertion_json, required_pass_rate |
 | `test_results` | test_id, run_id, passed, commit_sha |
 
 ### API
 
-Built: `GET /api/runs`, `GET /api/runs/{id}`, `POST /api/runs/{id}/replay`, `POST /api/sample`. Later: `POST /api/runs/{id}/fork`, `POST /api/tests`.
+Built: `GET /api/runs`, `GET /api/runs/{id}`, `POST /api/runs/{id}/replay`, `POST /api/runs/{id}/fork`, `POST /api/sample`. Later: `POST /api/tests`.
 
 The recorder writes to the database itself, so there are no routes for adding runs or steps. The screens ask again every few seconds, which is enough to follow a running agent without a WebSocket. The server has no login, so it accepts requests only from this computer and from its own pages.
 
 ## 5. Demo agent
 
-A fake shop support agent with three tools: `lookup_order`, `check_refund_policy`, `issue_refund` (fake, tagged `write`). Plant a bug: the policy tool returns ambiguous text ("Exceptions can be made for valued customers. Use your judgement"). The customer asks for a refund on an order that is past the 30-day window, and the model often says yes. This gives your demo a story. Setting `SHOP_POLICY=clear` switches the bug off for comparison. The small model also has a second, unplanted fault: it sometimes answers without reading the policy at all. Root-cause search must not blame the policy step for those runs.
+A fake shop support agent with three tools: `lookup_order`, `check_refund_policy`, `issue_refund` (fake, tagged `write`). Plant a bug: the policy tool returns ambiguous text ("Later refunds are fine for valued customers. Use your judgement"). The customer asks for a refund on an order that is past the 30-day window, and the model often says yes. This gives your demo a story. Setting `SHOP_POLICY=clear` switches the bug off for comparison. The small model also has a second, unplanted fault: it sometimes answers without reading the policy at all. Root-cause search must not blame the policy step for those runs.
 
 ## 6. Free and open-source tools
 
@@ -139,8 +142,8 @@ A phase is done when its tests pass in GitHub Actions and [PHASES.md](https://gi
 |---|---|---|---|
 | 1 | 1-5 | Demo agent, database, recorder, exact replay with divergence detection | Built |
 | 2 | 6-7 | API server, runs list and timeline UI | Built |
-| 3 | 8-9 | Fork and compare | Next |
-| 4 | 10-11 | Save as test, GitHub Action for saved tests | |
+| 3 | 8-9 | Fork and compare | Built |
+| 4 | 10-11 | Save as test, GitHub Action for saved tests | Next |
 | 5 | 12 | Root-cause search and screen, set of 10 planted bugs | |
 | 6 | 13-14 | Browser tests, hosting, README, 2-minute video | |
 

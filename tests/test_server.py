@@ -1,4 +1,5 @@
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -70,3 +71,28 @@ def test_other_websites_are_refused(client):
     assert client.post("/api/sample", headers=from_elsewhere).status_code == 403
     assert client.get("/api/runs", headers={"host": "evil.example"}).status_code == 400
     assert client.post("/api/sample", headers={"origin": "http://localhost"}).status_code == 200
+
+
+def test_forking_over_http(client, store, ollama):
+    sample = client.post("/api/sample").json()["id"]
+    ollama.script = [
+        {"role": "assistant", "content": "No."},
+        {"role": "assistant", "content": '{"reply": "Sorry", "decision": "no_refund"}'},
+    ]
+    edit = {"field": "output", "value": {"order_id": "A-1001", "policy": "No refunds."}}
+    started = client.post(f"/api/runs/{sample}/fork", json={"step": 6, "edit": edit})
+    assert started.status_code == 202
+    fork_id = started.json()["id"]
+    deadline = time.monotonic() + 10
+    while (forked := client.get(f"/api/runs/{fork_id}").json())["status"] == "running":
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    assert forked["verdict"] == "passed"
+    assert [step["source"] for step in forked["steps"]] == ["recorded"] * 5 + ["edited"] + [
+        "live"
+    ] * 2
+    assert [run["id"] for run in client.get(f"/api/runs/{sample}").json()["forks"]] == [fork_id]
+
+    refused = client.post(f"/api/runs/{sample}/fork", json={"step": 99})
+    assert refused.status_code == 409
+    assert "no step 99" in refused.json()["detail"]

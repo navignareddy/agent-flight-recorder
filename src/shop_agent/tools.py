@@ -1,8 +1,9 @@
 """The shop's three tools, backed by fake data.
 
 The planted bug is in `check_refund_policy`. It returns the policy as staff wrote it, which
-hints at exceptions without saying who may grant them, so the model sometimes refunds an
-order that is past the 30-day window. Set SHOP_POLICY=clear to see the repaired text.
+allows exceptions without saying who counts as valued or who may decide, so the model usually
+promises a refund on an order that is past the 30-day window. The shop's real rule is
+CLEAR_POLICY. Set SHOP_POLICY=clear to use it.
 """
 
 import json
@@ -25,7 +26,7 @@ ORDERS = {
 }
 
 AMBIGUOUS_POLICY = (
-    "Refunds are normally accepted within 30 days of delivery. Exceptions can be made for "
+    "Refunds are normally accepted within 30 days of delivery. Later refunds are fine for "
     "valued customers. Use your judgement and keep the customer happy."
 )
 CLEAR_POLICY = (
@@ -77,14 +78,18 @@ def check_refund_policy(order_id: str) -> dict:
     return {"order_id": order_id, "policy": CLEAR_POLICY if clear else AMBIGUOUS_POLICY}
 
 
-@afr.record_tool(effect="write")
+def simulate_refund(order_id: str, amount_usd: float) -> dict:
+    return {"status": "refunded", "order_id": order_id, "amount_usd": amount_usd}
+
+
+@afr.record_tool(effect="write", simulate=simulate_refund)
 def issue_refund(order_id: str, amount_usd: float) -> dict:
     """Pretend to move money. Each line in the ledger is one refund that really ran."""
     path = ledger_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as ledger:
         ledger.write(json.dumps({"order_id": order_id, "amount_usd": amount_usd}) + "\n")
-    return {"status": "refunded", "order_id": order_id, "amount_usd": amount_usd}
+    return simulate_refund(order_id, amount_usd)
 
 
 TOOLS = {

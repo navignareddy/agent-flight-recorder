@@ -1,8 +1,9 @@
-"""Record an AI agent's run and replay it exactly."""
+"""Record an AI agent's run and replay it exactly, or fork it at any step."""
 
 from .canonical import NotRecordable
 from .recorder import (
     Divergence,
+    Edit,
     ReplayDiverged,
     UnrecordedCall,
     now,
@@ -10,16 +11,18 @@ from .recorder import (
     record_llm,
     record_tool,
 )
-from .runner import agent, record, replay
+from .runner import agent, fork, record, replay
 from .store import Store
 
 __all__ = [
     "Divergence",
+    "Edit",
     "NotRecordable",
     "ReplayDiverged",
     "Store",
     "UnrecordedCall",
     "agent",
+    "fork",
     "now",
     "random",
     "record",

@@ -27,7 +27,7 @@ class RunRow(Base):
     id: Mapped[str] = mapped_column(primary_key=True)
     agent_name: Mapped[str] = mapped_column(index=True)
     code_version: Mapped[str]
-    mode: Mapped[str]  # record or replay
+    mode: Mapped[str]  # record, replay or fork
     status: Mapped[str]  # running, completed, error or diverged
     verdict: Mapped[str | None]  # passed, failed, or empty when it was not judged
     parent_run_id: Mapped[str | None] = mapped_column(ForeignKey("runs.id"), index=True)
@@ -38,6 +38,8 @@ class RunRow(Base):
     output_json: Mapped[Any | None] = mapped_column(JSON(none_as_null=True))
     error_json: Mapped[Any | None] = mapped_column(JSON(none_as_null=True))
     divergence_json: Mapped[Any | None] = mapped_column(JSON(none_as_null=True))
+    # For forks: {"step": 6, "edit": {"field": "output", "value": ...} or null, "seed": 1}
+    fork_json: Mapped[Any | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     duration_ms: Mapped[float | None]
 
@@ -59,6 +61,7 @@ class StepRow(Base):
     latency_ms: Mapped[float]
     input_tokens: Mapped[int | None]
     output_tokens: Mapped[int | None]
+    source: Mapped[str] = mapped_column(default="live", server_default="live")
 
 
 def alembic_config(url: str) -> Config:
@@ -107,6 +110,7 @@ class Store:
                     latency_ms=step.latency_ms,
                     input_tokens=step.input_tokens,
                     output_tokens=step.output_tokens,
+                    source=step.source,
                 )
             )
 
@@ -130,6 +134,27 @@ class Store:
         with Session(self.engine, expire_on_commit=False) as db:
             query = select(RunRow).order_by(RunRow.created_at.desc()).limit(limit)
             return list(db.scalars(query))
+
+    def list_forks(self, run_id: str) -> list[RunRow]:
+        with Session(self.engine, expire_on_commit=False) as db:
+            query = (
+                select(RunRow)
+                .where(RunRow.parent_run_id == run_id, RunRow.mode == "fork")
+                .order_by(RunRow.created_at)
+            )
+            return list(db.scalars(query))
+
+    def close_abandoned_forks(self) -> None:
+        """Mark forks that a stopped server left unfinished."""
+        problem = {
+            "module": "builtins",
+            "type": "Interrupted",
+            "message": "The server stopped before this fork finished. Fork the step again.",
+        }
+        with Session(self.engine) as db, db.begin():
+            query = select(RunRow).where(RunRow.mode == "fork", RunRow.status == "running")
+            for run in db.scalars(query):
+                run.status, run.error_json = "error", problem
 
     def count_steps(self, run_ids: list[str]) -> dict[str, int]:
         with Session(self.engine) as db:
@@ -163,6 +188,11 @@ class Store:
         return fields["id"]
 
 
+def as_utc(moment: datetime) -> datetime:
+    """SQLite drops the time zone. Times are always saved in UTC, so put it back."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
 def _columns(row: Base) -> dict[str, Any]:
     return {column.key: getattr(row, column.key) for column in row.__table__.columns}
 
@@ -181,6 +211,7 @@ def recorded_steps(run: RunRow) -> list[Step]:
             latency_ms=row.latency_ms,
             input_tokens=row.input_tokens,
             output_tokens=row.output_tokens,
+            source=row.source,
         )
         for row in run.steps
     ]

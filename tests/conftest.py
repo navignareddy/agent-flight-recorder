@@ -1,6 +1,9 @@
+import json
 import os
 import subprocess
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
@@ -52,3 +55,37 @@ def run_python():
         )
 
     return run
+
+
+@pytest.fixture
+def ollama(monkeypatch, tmp_path):
+    """Serves scripted messages in order and remembers each request."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            server.requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            if server.missing:
+                self.send_error(404)
+                return
+            if not server.script:
+                self.send_error(500)
+                return
+            message = server.script.pop(0)
+            body = json.dumps(
+                {"message": message, "prompt_eval_count": 10, "eval_count": 5}
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args): ...
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    server.script, server.requests, server.missing = [], [], False
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("OLLAMA_HOST", f"127.0.0.1:{server.server_port}")
+    monkeypatch.setenv("SHOP_LEDGER", str(tmp_path / "ledger.jsonl"))
+    yield server
+    server.shutdown()
+    server.server_close()

@@ -1,8 +1,8 @@
 """Decorators that route an agent's outside calls through a recording or a replay.
 
-A session is either recording (run the call, save the result) or replaying (never run the
-call, answer from the recording). With no session active the decorated functions behave
-like ordinary functions.
+A session is recording (run the call, save the result), replaying (never run the call, answer
+from the recording) or forking (replay up to one step, change it, then run live). With no
+session active the decorated functions behave like ordinary functions.
 """
 
 import functools
@@ -11,16 +11,20 @@ import random as _random
 import sys
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 from contextvars import ContextVar
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, Protocol
 
 from .canonical import request_hash, to_json_value
 from .redact import redact
 
 Effect = Literal["read", "write"]
+# Where a step's result came from. A fork mixes all four: "recorded" steps were reused from the
+# original run, one was "edited", and later ones ran "live" or, for write tools, were "simulated".
+Source = Literal["recorded", "edited", "live", "simulated"]
 
 
 @dataclass
@@ -36,6 +40,7 @@ class Step:
     latency_ms: float = 0.0
     input_tokens: int | None = None
     output_tokens: int | None = None
+    source: Source = "live"
 
 
 @dataclass
@@ -55,6 +60,10 @@ class Call:
     effect: Effect | None
     input: Any
     run: Callable[[], Any]
+    # For forks: call the function, or its stand-in, with input that was changed.
+    run_with: Callable[[Any], Any] | None = None
+    simulate: Callable[[Any], Any] | None = None
+    seed_path: tuple[str, ...] = ()
 
 
 class ReplayDiverged(BaseException):
@@ -135,38 +144,60 @@ def _dispatch(call: Call) -> Any:
         _outer_call.reset(token)
 
 
+def perform(
+    call: Call,
+    index: int,
+    save_step: Callable[[Step], None],
+    *,
+    used_input: Any = None,
+    source: Source = "live",
+) -> Any:
+    """Run a call for real, or its stand-in, and save the step.
+
+    `used_input` replaces what the agent asked for. The hash always covers what the agent asked
+    for, because that is what it will ask again when this run is replayed.
+    """
+    asked = redact(call.input)
+    step = Step(
+        index=index,
+        kind=call.kind,
+        name=call.name,
+        effect=call.effect,
+        input=asked if used_input is None else redact(used_input),
+        request_hash=request_hash(call.kind, call.name, asked),
+        source=source,
+    )
+    started = time.perf_counter()
+    try:
+        if source == "simulated":
+            result = call.simulate(call.input if used_input is None else used_input)
+        elif used_input is not None:
+            result = call.run_with(used_input)
+        else:
+            result = call.run()
+        step.latency_ms = (time.perf_counter() - started) * 1000
+        result = to_json_value(result, f"The result of {call.name}")
+    except Exception as error:
+        step.latency_ms = step.latency_ms or (time.perf_counter() - started) * 1000
+        step.error = describe_error(error)
+        save_step(step)
+        raise
+    step.output = redact(result)
+    if call.kind == "llm" and isinstance(result, dict):
+        usage = result.get("usage") or {}
+        step.input_tokens = usage.get("input_tokens")
+        step.output_tokens = usage.get("output_tokens")
+    save_step(step)
+    return result
+
+
 class RecordSession:
     def __init__(self, save_step: Callable[[Step], None]):
         self._save_step = save_step
         self.steps: list[Step] = []
 
     def handle(self, call: Call) -> Any:
-        call_input = redact(call.input)
-        step = Step(
-            index=len(self.steps) + 1,
-            kind=call.kind,
-            name=call.name,
-            effect=call.effect,
-            input=call_input,
-            request_hash=request_hash(call.kind, call.name, call_input),
-        )
-        started = time.perf_counter()
-        try:
-            result = call.run()
-            step.latency_ms = (time.perf_counter() - started) * 1000
-            result = to_json_value(result, f"The result of {call.name}")
-        except Exception as error:
-            step.latency_ms = step.latency_ms or (time.perf_counter() - started) * 1000
-            step.error = describe_error(error)
-            self._append(step)
-            raise
-        step.output = redact(result)
-        if call.kind == "llm" and isinstance(result, dict):
-            usage = result.get("usage") or {}
-            step.input_tokens = usage.get("input_tokens")
-            step.output_tokens = usage.get("output_tokens")
-        self._append(step)
-        return result
+        return perform(call, len(self.steps) + 1, self._append)
 
     def _append(self, step: Step) -> None:
         self.steps.append(step)
@@ -180,6 +211,10 @@ class ReplaySession:
     divergence: Divergence | None = field(default=None)
 
     def handle(self, call: Call) -> Any:
+        return answer(self.match(call))
+
+    def match(self, call: Call) -> Step:
+        """Return the recorded step for this call, or stop if the call is a different one."""
         if self.divergence:
             raise ReplayDiverged(self.divergence)
         number = self.position + 1
@@ -207,14 +242,104 @@ class ReplaySession:
                 Divergence(number, f"{step.name} was called with different input", expected, actual)
             )
         self.position += 1
-        if step.error:
-            raise rebuild_error(step.error)
-        # A fresh copy, so an agent that edits the result cannot change the recording.
-        return to_json_value(step.output, f"The recorded result of {step.name}")
+        return step
 
     def diverge(self, divergence: Divergence) -> None:
         self.divergence = divergence
         raise ReplayDiverged(divergence)
+
+
+def answer(step: Step) -> Any:
+    """Give the agent a step's saved result."""
+    if step.error:
+        raise rebuild_error(step.error)
+    # A fresh copy, so an agent that edits the result cannot change the recording.
+    return to_json_value(step.output, f"The recorded result of {step.name}")
+
+
+@dataclass
+class Edit:
+    """A change to one step: either what it returned, or what it was asked."""
+
+    field: Literal["output", "input"]
+    value: Any
+
+
+class ForkSession:
+    """Replay up to `fork_step`, apply the edit there, then run live.
+
+    Write tools never run. Live model calls use `seed`, so that repeated forks can differ. The
+    clock carries on from the original run by `clock_offset`, so a fork made weeks later does not
+    see a sudden jump in time.
+    """
+
+    def __init__(
+        self,
+        recorded: list[Step],
+        fork_step: int,
+        edit: Edit | None,
+        seed: int,
+        clock_offset: timedelta,
+        save_step: Callable[[Step], None],
+    ):
+        self._prefix = ReplaySession(recorded)
+        self._fork_step = fork_step
+        self._edit = edit
+        self._seed = seed
+        self._save_step = save_step
+        self.clock_offset = clock_offset
+        self.steps: list[Step] = []
+
+    @property
+    def divergence(self) -> Divergence | None:
+        return self._prefix.divergence
+
+    def handle(self, call: Call) -> Any:
+        index = len(self.steps) + 1
+        used_input = None
+        if index <= self._fork_step or self.divergence:
+            # The step being changed must also match, or the edit would land on something else.
+            step = self._prefix.match(call)
+            if index < self._fork_step:
+                return self._reuse(step, source="recorded")
+            if self._edit and self._edit.field == "output":
+                return self._reuse(
+                    step,
+                    source="edited",
+                    output=self._edit.value,
+                    error=None,
+                    latency_ms=0.0,
+                    input_tokens=None,
+                    output_tokens=None,
+                )
+            if self._edit:
+                used_input = self._edit.value
+        if call.effect == "write":
+            source = "simulated"
+        else:
+            source = "live" if used_input is None else "edited"
+        if call.seed_path:
+            asked = call.input if used_input is None else used_input
+            used_input = _replace_at(asked, call.seed_path, self._seed)
+        return perform(call, index, self._append, used_input=used_input, source=source)
+
+    def _reuse(self, step: Step, **changes: Any) -> Any:
+        reused = replace(step, **changes)
+        self._append(reused)
+        return answer(reused)
+
+    def _append(self, step: Step) -> None:
+        self.steps.append(step)
+        self._save_step(step)
+
+
+def _replace_at(value: Any, path: tuple[str, ...], new: Any) -> Any:
+    """Copy nested dicts with one value replaced. Paths that do not exist are left alone."""
+    if not path:
+        return new
+    if not isinstance(value, dict) or path[0] not in value:
+        return value
+    return value | {path[0]: _replace_at(value[path[0]], path[1:], new)}
 
 
 def describe_error(error: BaseException) -> dict[str, str]:
@@ -249,7 +374,13 @@ def rebuild_error(recorded: dict[str, str]) -> Exception:
     return stand_in(message)
 
 
-def _recorded(function: Callable, kind: str, effect: Effect | None) -> Callable:
+def _recorded(
+    function: Callable,
+    kind: str,
+    effect: Effect | None,
+    simulate: Callable | None = None,
+    seed: str | None = None,
+) -> Callable:
     if (
         inspect.iscoroutinefunction(function)
         or inspect.isgeneratorfunction(function)
@@ -262,39 +393,71 @@ def _recorded(function: Callable, kind: str, effect: Effect | None) -> Callable:
     signature = inspect.signature(function)
     name = function.__name__
 
+    def call_with(target: Callable, arguments: dict) -> Any:
+        bound = inspect.BoundArguments(signature, OrderedDict(arguments))
+        return target(*bound.args, **bound.kwargs)
+
     @functools.wraps(function)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         if _session.get() is None and not _active_sessions:
             return function(*args, **kwargs)
-        # A bad call raises TypeError here, before it counts as a step, in both modes.
+        # A bad call raises TypeError here, before it counts as a step, in every mode.
         bound = signature.bind(*args, **kwargs)
         bound.apply_defaults()
         call_input = to_json_value(dict(bound.arguments), f"The arguments of {name}")
-        return _dispatch(Call(kind, name, effect, call_input, lambda: function(*args, **kwargs)))
+        return _dispatch(
+            Call(
+                kind,
+                name,
+                effect,
+                call_input,
+                run=lambda: function(*args, **kwargs),
+                run_with=lambda arguments: call_with(function, arguments),
+                simulate=lambda arguments: call_with(simulate or _simulated, arguments),
+                seed_path=tuple(seed.split(".")) if seed else (),
+            )
+        )
 
     return wrapper
 
 
-def record_llm(function: Callable) -> Callable:
+def _simulated(*args: Any, **kwargs: Any) -> dict[str, bool]:
+    return {"ok": True, "simulated": True}
+
+
+def record_llm(function: Callable | None = None, *, seed: str | None = None) -> Callable:
     """Record a function that calls a language model.
 
-    If it returns `{"usage": {"input_tokens": ..., "output_tokens": ...}}`, the counts are
-    stored with the step.
+    `seed` says where the random seed is among the arguments, for example "options.seed". Forks
+    change it so that repeated forks can give different answers. If the function returns
+    `{"usage": {"input_tokens": ..., "output_tokens": ...}}`, the counts are stored too.
     """
-    return _recorded(function, "llm", None)
+    if function is None:
+        return lambda function: _recorded(function, "llm", None, seed=seed)
+    return _recorded(function, "llm", None, seed=seed)
 
 
-def record_tool(*, effect: Effect) -> Callable[[Callable], Callable]:
-    """Record a tool. Use effect="write" if it changes anything outside the agent."""
+def record_tool(*, effect: Effect, simulate: Callable | None = None) -> Callable:
+    """Record a tool. Use effect="write" if it changes anything outside the agent.
+
+    Forks never run a write tool. They call `simulate` with the same arguments, or return
+    `{"ok": True, "simulated": True}` if there is none.
+    """
     if effect not in ("read", "write"):
         raise ValueError('effect must be "read" or "write"')
-    return lambda function: _recorded(function, "tool", effect)
+    if simulate and effect != "write":
+        raise ValueError("Only write tools can be simulated")
+    return lambda function: _recorded(function, "tool", effect, simulate=simulate)
+
+
+def _clock() -> str:
+    offset = getattr(_session.get(), "clock_offset", timedelta())
+    return (datetime.now(UTC) + offset).isoformat()
 
 
 def now() -> datetime:
     """The current UTC time, recorded. Use instead of datetime.now()."""
-    value = _dispatch(Call("time", "now", None, {}, lambda: datetime.now(UTC).isoformat()))
-    return datetime.fromisoformat(value)
+    return datetime.fromisoformat(_dispatch(Call("time", "now", None, {}, _clock)))
 
 
 def random() -> float:

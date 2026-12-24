@@ -1,6 +1,7 @@
 """The web screens in a real browser. Uses the installed Google Chrome."""
 
 import os
+import re
 import threading
 import time
 
@@ -27,7 +28,7 @@ def chrome():
 
 
 @pytest.fixture
-def page(chrome, tmp_path):
+def page(chrome, tmp_path, ollama):
     store = afr.Store(f"sqlite:///{tmp_path}/web.db")
     server = uvicorn.Server(uvicorn.Config(create_app(store), port=0, log_level="warning"))
     thread = threading.Thread(target=server.run, daemon=True)
@@ -113,3 +114,62 @@ def test_runs_list_search_and_filters(page):
     page.get_by_label("Search runs").fill("")
     rows.first.click()
     expect(page.get_by_role("heading", name="Result")).to_be_visible()
+
+
+def reply(content):
+    return {"role": "assistant", "content": content}
+
+
+def test_fork_the_policy_step_and_compare(page, ollama):
+    open_sample(page)
+    page.get_by_role("button", name="check_refund_policy").click()
+    page.get_by_role("button", name="Edit and fork from here").click()
+    page.get_by_role("button", name="Fork from step 6").click()
+    expect(page.get_by_role("alert")).to_contain_text("Nothing is changed yet")
+
+    ollama.script = [reply("No."), reply('{"reply": "Sorry, no.", "decision": "no_refund"}')]
+    box = page.get_by_label("policy", exact=True)
+    box.fill("Refunds end after 30 days. No exceptions.")
+    # Arrow keys must move the cursor here, not the timeline.
+    box.press("ArrowLeft")
+    page.get_by_role("button", name="Fork from step 6").click()
+    expect(page.get_by_role("banner")).to_contain_text("Passed")
+    expect(page.get_by_role("status")).to_contain_text("from step 6")
+    expect(page.get_by_role("navigation")).to_contain_text("edited")
+
+    page.get_by_role("link", name="Compare with the original").click()
+    main = page.get_by_role("main")
+    expect(main).to_contain_text("The change: what step 6, check_refund_policy, returned")
+    expect(main).to_contain_text("First difference after the change")
+    expect(main).to_contain_text("Sorry, no.")
+
+    page.get_by_role("link", name="sample-late-refund").click()
+    page.get_by_role("link", name="Edited Passed").click()
+    expect(page.get_by_role("status")).to_contain_text("from step 6")
+
+
+def test_edit_a_question_as_json_and_run_again_unchanged(page, ollama):
+    open_sample(page)
+    page.get_by_role("navigation").get_by_text("Model").nth(3).click()
+    page.get_by_role("button", name="Edit and fork from here").click()
+    page.get_by_role("button", name="What it was asked").click()
+    expect(page.get_by_label("Instructions")).to_have_value(re.compile("You are a support agent"))
+    page.get_by_role("button", name="Edit everything as JSON").click()
+    page.get_by_label("JSON").fill("{not json")
+    page.get_by_role("button", name="Fork from step 8").click()
+    expect(page.get_by_role("alert")).to_contain_text("not valid JSON")
+
+    ollama.script = [reply('{"reply": "Yes", "decision": "refund"}')]
+    page.get_by_role("button", name="Run again unchanged").click()
+    expect(page.get_by_role("banner")).to_contain_text("Failed")
+    page.get_by_role("link", name="Compare with the original").click()
+    expect(page.get_by_role("main")).to_contain_text("Nothing was changed")
+
+
+def test_a_fork_without_a_model_says_what_to_do(page, monkeypatch):
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:1")
+    open_sample(page)
+    page.get_by_role("button", name="check_refund_policy").click()
+    page.get_by_role("button", name="Edit and fork from here").click()
+    page.get_by_role("button", name="Run again unchanged").click()
+    expect(page.get_by_role("main")).to_contain_text("Open the Ollama app and try again")

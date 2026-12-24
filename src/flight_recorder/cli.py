@@ -1,4 +1,4 @@
-"""Command line: record, replay, list and show runs, or open the web screens."""
+"""Command line: record, replay, fork, list and show runs, or open the web screens."""
 
 import argparse
 import importlib
@@ -7,7 +7,8 @@ import os
 import secrets
 import sys
 
-from .runner import AGENTS, record, replay
+from .recorder import Edit
+from .runner import AGENTS, fork, record, replay
 from .server import serve
 from .store import DEFAULT_URL, RunRow, Store
 
@@ -30,7 +31,8 @@ def _print_run(run: RunRow) -> None:
     print(_summary(run))
     for step in run.steps:
         label = f"{step.kind} ({step.effect})" if step.effect else step.kind
-        print(f"  {step.index:>2}  {label:<13} {step.name}  {step.latency_ms:.0f} ms")
+        source = "" if step.source == "live" else f"  [{step.source}]"
+        print(f"  {step.index:>2}  {label:<13} {step.name}  {step.latency_ms:.0f} ms{source}")
         if step.kind == "tool":
             print(f"        in   {_shorten(step.input_json)}")
         if step.error_json:
@@ -81,6 +83,12 @@ def main(argv: list[str] | None = None) -> int:
 
     replay_command = commands.add_parser("replay", help="replay a recorded run")
     replay_command.add_argument("run_id")
+    fork_command = commands.add_parser("fork", help="change one step and run live from there")
+    fork_command.add_argument("run_id")
+    fork_command.add_argument("--step", type=int, required=True)
+    change = fork_command.add_mutually_exclusive_group()
+    change.add_argument("--output", type=json.loads, help="what the step returns, as JSON")
+    change.add_argument("--input", type=json.loads, help="what the step is asked, as JSON")
     show_command = commands.add_parser("show", help="print a run step by step")
     show_command.add_argument("run_id")
     list_command = commands.add_parser("list", help="list recent runs")
@@ -108,6 +116,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "replay":
             run = replay(store, args.run_id)
+            _print_run(run)
+            return 0 if run.status != "diverged" else 1
+        if args.command == "fork":
+            edit = None
+            if args.output is not None:
+                edit = Edit("output", args.output)
+            elif args.input is not None:
+                edit = Edit("input", args.input)
+            run = fork(store, args.run_id, args.step, edit)
             _print_run(run)
             return 0 if run.status != "diverged" else 1
 

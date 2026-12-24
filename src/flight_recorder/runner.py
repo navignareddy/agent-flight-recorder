@@ -1,10 +1,12 @@
-"""Run an agent while recording it, or replay an earlier run."""
+"""Run an agent while recording it, replay an earlier run, or fork one."""
 
 import hashlib
 import inspect
+import secrets
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -12,14 +14,18 @@ from .canonical import to_json_value
 from .checks import CHECK_TYPES, failed_checks
 from .recorder import (
     Divergence,
+    Edit,
+    ForkSession,
     RecordSession,
     ReplayDiverged,
     ReplaySession,
+    Session,
+    Step,
     activate,
     describe_error,
 )
 from .redact import redact
-from .store import RunRow, Store, recorded_steps
+from .store import RunRow, Store, as_utc, recorded_steps
 
 AgentFunction = Callable[[Any, dict], Any]
 
@@ -54,7 +60,7 @@ def agent(name: str, checks: list[dict] | None = None) -> Callable[[AgentFunctio
     return register
 
 
-def _run(agent: Agent, session: RecordSession | ReplaySession, input: Any, config: dict) -> dict:
+def _run(agent: Agent, session: Session, input: Any, config: dict) -> dict:
     """Call the agent and describe how it ended."""
     started = time.perf_counter()
     result: dict[str, Any] = {"status": "completed", "output_json": None, "error_json": None}
@@ -91,22 +97,34 @@ def record(store: Store, agent_name: str, input: Any, config: dict) -> RunRow:
         # Ctrl-C, or a recording that cannot be trusted. Do not leave it marked as running.
         store.finish_run(run_id, status="error", error_json=describe_error(stop))
         raise
-    if agent.checks:
-        failed = failed_checks(agent.checks, session.steps, result["output_json"])
-        crashed = result["status"] == "error"
-        result["failed_checks_json"] = failed
-        result["verdict"] = "failed" if failed or crashed else "passed"
+    result |= _judge(agent.checks, session.steps, result)
     store.finish_run(run_id, **result)
     return store.get_run(run_id)
 
 
+def _judge(checks: list[dict], steps: list[Step], result: dict) -> dict:
+    if not checks:
+        return {}
+    failed = failed_checks(checks, steps, result["output_json"])
+    crashed = result["status"] == "error"
+    return {"failed_checks_json": failed, "verdict": "failed" if failed or crashed else "passed"}
+
+
+def _load_source(store: Store, run_id: str) -> RunRow:
+    """Load a run that has steps of its own to replay or fork."""
+    run = store.get_run(run_id)
+    if run.mode == "replay":
+        raise ValueError(f"Run {run_id} is a replay. Use {run.parent_run_id} instead.")
+    if run.status == "running":
+        raise ValueError(f"Run {run_id} has not finished.")
+    if run.status == "diverged":
+        raise ValueError(f"Run {run_id} stopped before its own steps began, so it is incomplete.")
+    return run
+
+
 def replay(store: Store, run_id: str) -> RunRow:
     """Run the agent's current code against a recording. No model or tool is called."""
-    original = store.get_run(run_id)
-    if original.mode != "record":
-        raise ValueError(f"Run {run_id} is a replay. Replay {original.parent_run_id} instead.")
-    if original.status == "running":
-        raise ValueError(f"Run {run_id} never finished, so it cannot be replayed.")
+    original = _load_source(store, run_id)
     agent = AGENTS[original.agent_name]
     steps = recorded_steps(original)
     session = ReplaySession(steps)
@@ -152,3 +170,102 @@ def _ending_divergence(original: RunRow, result: dict, session: ReplaySession) -
             len(session.recorded) + 1, "the agent's final result is different", expected, actual
         )
     return None
+
+
+@dataclass
+class PendingFork:
+    """A fork that has been saved but not run. Lets a server answer before the model does."""
+
+    run_id: str
+    finish: Callable[[], RunRow]
+
+
+def fork(
+    store: Store, run_id: str, step: int, edit: Edit | None = None, seed: int | None = None
+) -> RunRow:
+    """Rerun a recorded run from one step, optionally with that step changed.
+
+    Earlier steps come from the recording. Later ones run live, except write tools, which are
+    simulated. With no edit this is a control: the same run given another chance.
+    """
+    return prepare_fork(store, run_id, step, edit, seed).finish()
+
+
+def prepare_fork(
+    store: Store, run_id: str, step: int, edit: Edit | None = None, seed: int | None = None
+) -> PendingFork:
+    original = _load_source(store, run_id)
+    agent = AGENTS[original.agent_name]
+    steps = recorded_steps(original)
+    if not 1 <= step <= len(steps):
+        raise ValueError(f"Run {run_id} has steps 1 to {len(steps)}, so it has no step {step}.")
+    if edit:
+        # The agent gets the redacted edit too, so that replaying the fork matches.
+        edit = Edit(edit.field, redact(to_json_value(edit.value, "The edit")))
+        _check_edit(steps[step - 1], edit)
+    seed = secrets.randbelow(2**31) if seed is None else seed
+    fork_id = store.create_run(
+        agent_name=agent.name,
+        code_version=agent.code_version,
+        mode="fork",
+        parent_run_id=run_id,
+        input_json=original.input_json,
+        config_json=original.config_json,
+        checks_json=original.checks_json,
+        fork_json={"step": step, "edit": asdict(edit) if edit else None, "seed": seed},
+    )
+
+    def finish() -> RunRow:
+        session = ForkSession(
+            steps,
+            step,
+            edit,
+            seed,
+            clock_offset=_recorded_at(store, original) - datetime.now(UTC),
+            save_step=lambda saved: store.add_step(fork_id, saved),
+        )
+        try:
+            result = _run(agent, session, original.input_json, original.config_json)
+        except BaseException as stop:
+            store.finish_run(fork_id, status="error", error_json=describe_error(stop))
+            raise
+        divergence = session.divergence
+        if not divergence and len(session.steps) < step:
+            divergence = Divergence(
+                len(session.steps) + 1, f"the agent stopped before reaching step {step}"
+            )
+        if divergence:
+            result["status"] = "diverged"
+            result["divergence_json"] = asdict(divergence)
+        else:
+            result |= _judge(original.checks_json, session.steps, result)
+        store.finish_run(fork_id, **result)
+        return store.get_run(fork_id)
+
+    return PendingFork(fork_id, finish)
+
+
+def _check_edit(step: Step, edit: Edit) -> None:
+    if edit.field == "input":
+        if step.kind not in ("llm", "tool"):
+            raise ValueError(f"{step.name} takes no input to change. Change its output instead.")
+        if not isinstance(edit.value, dict) or edit.value.keys() != step.input.keys():
+            raise ValueError(f"The input must have the fields {', '.join(step.input)}.")
+    elif step.kind == "time":
+        try:
+            aware = datetime.fromisoformat(edit.value).tzinfo is not None
+        except (TypeError, ValueError):
+            aware = False
+        if not aware:
+            raise ValueError("The time must look like 2026-12-24T09:30:00+00:00.")
+    elif step.kind == "random" and not (
+        isinstance(edit.value, int | float) and 0 <= edit.value < 1
+    ):
+        raise ValueError("The random number must be at least 0 and less than 1.")
+
+
+def _recorded_at(store: Store, run: RunRow) -> datetime:
+    """When the live run at the root of a chain of forks began."""
+    while run.mode == "fork":
+        run = store.get_run(run.parent_run_id)
+    return as_utc(run.created_at)

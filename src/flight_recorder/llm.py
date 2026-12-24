@@ -8,7 +8,11 @@ import httpx
 from .recorder import record_llm
 
 
-@record_llm
+class ModelUnavailable(RuntimeError):
+    """The model could not be asked. The message says what to do about it."""
+
+
+@record_llm(seed="options.seed")
 def ollama_chat(
     model: str,
     messages: list[dict],
@@ -23,7 +27,28 @@ def ollama_chat(
     url = os.environ.get("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
     if "://" not in url:
         url = f"http://{url}"
-    response = httpx.post(
+    try:
+        response = _post(url, model, messages, options, tools, format)
+    except httpx.ConnectError as error:
+        raise ModelUnavailable(
+            f"Ollama is not answering at {url}. Open the Ollama app and try again."
+        ) from error
+    if response.status_code == 404:
+        raise ModelUnavailable(f"The model {model} is not installed. Run: ollama pull {model}")
+    response.raise_for_status()
+    body = response.json()
+    return {
+        "message": body["message"],
+        "done_reason": body.get("done_reason"),
+        "usage": {
+            "input_tokens": body.get("prompt_eval_count", 0),
+            "output_tokens": body.get("eval_count", 0),
+        },
+    }
+
+
+def _post(url, model, messages, options, tools, format) -> httpx.Response:
+    return httpx.post(
         f"{url}/api/chat",
         json={
             "model": model,
@@ -37,13 +62,3 @@ def ollama_chat(
         timeout=300,
         trust_env=False,
     )
-    response.raise_for_status()
-    body = response.json()
-    return {
-        "message": body["message"],
-        "done_reason": body.get("done_reason"),
-        "usage": {
-            "input_tokens": body.get("prompt_eval_count", 0),
-            "output_tokens": body.get("eval_count", 0),
-        },
-    }

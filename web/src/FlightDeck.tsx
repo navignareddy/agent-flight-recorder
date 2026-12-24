@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Bot, CalendarClock, Dices, Eye, Flag, MessageSquare, PenLine, Repeat, Split, TriangleAlert, X, Check as Tick } from "lucide-react";
+import { ArrowLeft, Bot, CalendarClock, Dices, Eye, Flag, GitBranch, MessageSquare, PenLine, Repeat, Split, TriangleAlert, X, Check as Tick } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
-import { getRun, replayRun, type Run } from "./api";
+import { getRun, replayRun, type Run, type RunSummary, type Step } from "./api";
 import { StepView } from "./StepView";
 import { checkText, entriesOf, problemsAt, sameCheck, startingPosition, type Entry } from "./timeline";
 import { Transport } from "./Transport";
@@ -39,6 +39,7 @@ function Deck({ run }: { run: Run }) {
     <div className="flex h-dvh min-w-5xl flex-col">
       <DeckHeader run={run} />
       <ReplayBanner run={run} onShow={goTo} />
+      <ForkBanner run={run} />
       <div className="grid min-h-0 flex-1 grid-cols-[16rem_minmax(0,1fr)_17rem] xl:grid-cols-[18rem_minmax(0,1fr)_20rem]">
         <Timeline run={run} entries={entries} position={position} onSelect={goTo} />
         <main className="min-h-0 overflow-y-auto border-x border-seam p-6" key={position}>
@@ -54,7 +55,7 @@ function Deck({ run }: { run: Run }) {
 function DeckHeader({ run }: { run: Run }) {
   const navigate = useNavigate();
   const queries = useQueryClient();
-  const original = run.parent_run_id ?? run.id;
+  const original = run.mode === "replay" ? run.parent_run_id! : run.id;
   const replay = useMutation({
     mutationFn: () => replayRun(original),
     onSuccess: (result) => {
@@ -77,6 +78,32 @@ function DeckHeader({ run }: { run: Run }) {
         </Button>
       </div>
     </header>
+  );
+}
+
+function ForkBanner({ run }: { run: Run }) {
+  if (!run.fork) return null;
+  const { step, edit } = run.fork;
+  const change = edit
+    ? `with a change to what ${edit.field === "output" ? "it returned" : "it was asked"}`
+    : "with nothing changed";
+  return (
+    <div role="status" className="flex items-center gap-3 border-b border-beam/40 bg-beam/10 px-5 py-2.5">
+      <GitBranch aria-hidden size={18} className="shrink-0 text-beam" />
+      <p>
+        <strong className="font-semibold">Fork of </strong>
+        <Link to={`/runs/${run.parent_run_id}`} className="font-mono text-sm underline underline-offset-4">
+          {run.parent_run_id}
+        </Link>{" "}
+        from step {step}, {change}.{run.status === "running" && " Running live now."}
+        {run.divergence && ` It stopped at step ${run.divergence.step}: ${run.divergence.reason}.`}
+      </p>
+      {run.status !== "running" && (
+        <Link to={`/runs/${run.id}/compare`} className="ml-auto whitespace-nowrap text-beam underline underline-offset-4">
+          Compare with the original
+        </Link>
+      )}
+    </div>
   );
 }
 
@@ -133,6 +160,28 @@ function EntryIcon({ entry }: { entry: Entry }) {
   return effect === "write" ? <PenLine {...props} /> : <Eye {...props} />;
 }
 
+const SOURCE_NOTES: Partial<Record<Step["source"], string>> = {
+  recorded: "reused",
+  edited: "edited",
+  simulated: "simulated",
+};
+
+/** Forks made at one step, drawn as branches under it. */
+function Branches({ forks, currentId }: { forks: RunSummary[]; currentId: string }) {
+  return forks.map((fork) => (
+    <Link
+      key={fork.id}
+      to={`/runs/${fork.id}`}
+      aria-current={fork.id === currentId ? "page" : undefined}
+      className="ml-12 flex items-center gap-2 border-l border-seam py-1 pr-4 pl-3 hover:bg-panel"
+    >
+      <GitBranch aria-hidden size={14} className="shrink-0 text-dim" />
+      <span className="min-w-0 flex-1 truncate text-sm text-dim">{fork.fork?.edit ? "Edited" : "No change"}</span>
+      <OutcomeBadge run={fork} small />
+    </Link>
+  ));
+}
+
 type TimelineProps = {
   run: Run;
   entries: Entry[];
@@ -177,10 +226,13 @@ function Timeline({ run, entries, position, onSelect }: TimelineProps) {
                   <TriangleAlert size={16} className="text-fail" aria-label="Problem here" />
                 ) : (
                   entry.type === "step" && (
-                    <span className="text-sm text-dim tabular-nums">{formatDuration(entry.step.latency_ms)}</span>
+                    <span className={`text-sm tabular-nums ${entry.step.source === "edited" ? "text-beam" : "text-dim"}`}>
+                      {SOURCE_NOTES[entry.step.source] ?? formatDuration(entry.step.latency_ms)}
+                    </span>
                   )
                 )}
               </button>
+              <Branches forks={run.forks.filter((fork) => fork.fork?.step === index)} currentId={run.id} />
             </li>
           );
         })}
@@ -191,18 +243,18 @@ function Timeline({ run, entries, position, onSelect }: TimelineProps) {
 
 function RunFacts({ run }: { run: Run }) {
   const total = (key: "input_tokens" | "output_tokens") =>
-    run.steps.reduce((sum, step) => sum + (step[key] ?? 0), 0);
+    run.steps.reduce((sum, step) => sum + (step.source === "recorded" ? 0 : (step[key] ?? 0)), 0);
   const replayed = run.mode === "replay";
   const facts: [string, string][] = [
     ["Started", formatTime(run.created_at)],
     ["Duration", formatDuration(run.duration_ms)],
     ["Steps", String(run.steps.length)],
-    // A replay calls no model, so it uses no tokens.
+    // A replay calls no model, so it uses no tokens. A fork uses them only after the fork point.
     ["Tokens in", replayed ? "0" : total("input_tokens").toLocaleString()],
     ["Tokens out", replayed ? "0" : total("output_tokens").toLocaleString()],
     ...Object.entries(run.config).map(([key, value]): [string, string] => [
       key.charAt(0).toUpperCase() + key.slice(1),
-      typeof value === "string" ? value : JSON.stringify(value),
+      key === "seed" && run.fork ? String(run.fork.seed) : typeof value === "string" ? value : JSON.stringify(value),
     ]),
   ];
   const judged = run.failed_checks !== null;

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Repeat, Search } from "lucide-react";
+import { GitBranch, Repeat, Search } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 
@@ -25,7 +25,7 @@ export function RunsPage() {
   const wanted = search.trim().toLowerCase();
   const inScope = (runs.data ?? []).filter(
     (run) =>
-      (showReplays || run.mode === "record") &&
+      (showReplays || run.mode !== "replay") &&
       `${run.id} ${run.agent_name} ${requestText(run.input)}`.toLowerCase().includes(wanted),
   );
   const visible = inScope.filter(FILTERS[filter]);
@@ -120,6 +120,10 @@ function RunsTable({ runs }: { runs: RunSummary[] }) {
                   {run.mode === "replay" ? (
                     <>
                       <Repeat aria-hidden size={13} /> Replay of {run.parent_run_id}
+                    </>
+                  ) : run.fork ? (
+                    <>
+                      <GitBranch aria-hidden size={13} /> Fork of {run.parent_run_id} at step {run.fork.step}
                     </>
                   ) : (
                     run.agent_name
