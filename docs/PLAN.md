@@ -143,7 +143,7 @@ A phase is done when its tests pass in GitHub Actions and [PHASES.md](https://gi
 | 1 | 1-5 | Demo agent, database, recorder, exact replay with divergence detection | Built |
 | 2 | 6-7 | API server, runs list and timeline UI | Built |
 | 3 | 8-9 | Fork and compare | Built |
-| 4 | 10-11 | Save as test, GitHub Action for saved tests | Next |
+| 4 | 10-11 | Save as test, GitHub Action for saved tests | Built |
 | 5 | 12 | Root-cause search and screen, set of 10 planted bugs | |
 | 6 | 13-14 | Browser tests, hosting, README, 2-minute video | |
 

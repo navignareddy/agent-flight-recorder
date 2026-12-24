@@ -1,8 +1,44 @@
 # Phase reports
 
+## Phase 4: save as test
+
+Finished 24 December 2026.
+
+**Passed**
+
+- 176 automated tests, up from 124 after phase 3. That count includes phase 5.
+  [GitHub Actions](https://github.com/navignareddy/agent-flight-recorder/actions) runs them on every
+  push, and replays the saved test too.
+- The live check on GitHub's machine, with the real model (`qwen3:1.7b`), tells the bug from the fix:
+
+  | Policy text | Correct runs | Result |
+  |---|---|---|
+  | [Clear (the bug switched off)](https://github.com/navignareddy/agent-flight-recorder/actions/runs/51516354536) | 10 of 10 | Passed |
+  | [Vague (the planted bug)](https://github.com/navignareddy/agent-flight-recorder/actions/runs/51516357107) | 0 of 10 | Failed, as it should |
+
+**Problems found and fixed**
+
+- **The same model name can mean different files.** Phases 1 to 3 were measured with a copy of
+  `qwen3:1.7b` from Docker Hub. Ollama's own copy, which is what `ollama pull` gives you, words the
+  agent's questions to the model differently. With it, the healthy agent passed only 2 of 10 runs,
+  mostly because it answered without reading the policy. The agent's instructions, the order details and
+  the clear policy text are now more explicit, and the samples were recorded again.
+- Pressing an arrow key right after clicking a step could move from the wrong step.
+
+**Not checked**
+
+- Safari, Firefox, and anything on a Mac.
+- The nightly run. It uses the same steps as the runs above, but has not yet passed on its own schedule.
+- 10 runs cannot tell a 100% pass rate from, say, 80%. The report shows the likely range.
+
+**Try it:** follow [Save the bug as a test](../README.md#save-the-bug-as-a-test).
+
 ## Phase 3: fork and compare
 
 Finished 24 December 2026.
+
+> The real-model numbers here come from Docker Hub's copy of the model and an older version of the demo
+> agent. Phase 5 repeats the main one with Ollama's copy.
 
 **Passed**
 
