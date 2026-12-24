@@ -3,7 +3,7 @@
 > Record an AI agent's run, replay it exactly, change one step, and find out which step caused the failure.
 
 **Build window:** weeks 1-2 (assumes 25-30 hours a week)
-**Status:** phase 1 (demo agent, recorder, exact replay) is built. See [the phase report](PHASES.md) for what was tested.
+**Status:** phase 1 (demo agent, recorder, exact replay) is built. See [the phase report](https://github.com/navignareddy/agent-flight-recorder/blob/main/docs/PHASES.md) for what was tested.
 **Code:** <https://github.com/navignareddy/agent-flight-recorder>
 
 ## 1. The problem and the user
@@ -80,7 +80,7 @@ flowchart LR
 
 ## 5. Demo agent
 
-A fake shop support agent with three tools: `lookup_order`, `check_refund_policy`, `issue_refund` (fake, tagged `write`). Plant a bug: the policy tool returns ambiguous text ("Exceptions can be made for valued customers. Use your judgement"). The customer asks for a refund on an order that is past the 30-day window, and the model often says yes. This gives your demo a story. Setting `SHOP_POLICY=clear` switches the bug off, which is how we know the policy step is the cause.
+A fake shop support agent with three tools: `lookup_order`, `check_refund_policy`, `issue_refund` (fake, tagged `write`). Plant a bug: the policy tool returns ambiguous text ("Exceptions can be made for valued customers. Use your judgement"). The customer asks for a refund on an order that is past the 30-day window, and the model often says yes. This gives your demo a story. Setting `SHOP_POLICY=clear` switches the bug off for comparison. The small model also has a second, unplanted fault: it sometimes answers without reading the policy at all. Root-cause search must not blame the policy step for those runs.
 
 ## 6. Free and open-source tools
 
@@ -131,7 +131,7 @@ A fake shop support agent with three tools: `lookup_order`, `check_refund_policy
 
 ## 8. Build plan
 
-A phase is done when its tests pass in GitHub Actions and [PHASES.md](PHASES.md) says what passed, what failed, what was not checked, and how to try it.
+A phase is done when its tests pass in GitHub Actions and [PHASES.md](https://github.com/navignareddy/agent-flight-recorder/blob/main/docs/PHASES.md) says what passed, what failed, what was not checked, and how to try it.
 
 | Phase | Days | Work | State |
 |---|---|---|---|
@@ -150,9 +150,9 @@ A phase is done when its tests pass in GitHub Actions and [PHASES.md](PHASES.md)
 
 | Measure | Result |
 |---|---|
-| Replay match rate | _measure_ |
-| Recording overhead per step | _measure_ |
-| Replay time compared with live run | _measure_ |
+| Replay match rate | 20 of 20 real model runs; 100 of 100 repeats of one run |
+| Recording overhead per step | About 2 to 5 ms (Linux cloud machine, 4 cores) |
+| Replay time compared with live run | 0.9 ms against 19.5 s (medians of 20 real runs, model on CPU) |
 | Planted bugs located by root-cause search | _measure, e.g. x of 10_ |
 
 ## 10. Hosting for free
